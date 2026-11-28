@@ -501,6 +501,8 @@ async function withCardPage<T>(run: Run, browser: Browser, locale: string, kind:
   // studio.json "supersample": 2 renders at twice the resolution and downsamples, which keeps rotated and
   // scaled UI as crisp as the captures themselves.
   const page = await browser.newPage({viewport: {width, height}, deviceScaleFactor: run.config.supersample || 1, locale});
+  // 3D devices and shaders render in software in a headless browser: give every step on the page time.
+  page.setDefaultTimeout(180_000);
   try { return await use(page); }
   finally { await page.close().catch(() => {}); }
 }
@@ -518,7 +520,11 @@ async function renderCard(run: Run, page: Page, {locale, kind, index, slide, fil
     if (r.status() >= 400 && r.request().method() !== 'HEAD' && !/\/(copy|[^/]+\.nodes)\.json$|\/raw\//.test(new URL(r.url()).pathname)) errors.push(`${r.status()} ${r.url()}`);
   });
   await page.goto(`${run.base}/studio/preview.html?locale=${locale}&kind=${kind}&slide=${index}`);
-  await page.locator('html[data-ready="true"]').waitFor({timeout: 30_000}).catch(() => { throw new Error(`${label}: ${errors.join('\n') || NOT_READY}`); });
+  // Ready, or failed: a script error (a shader that doesn't compile, a theme that throws) ends the wait at once.
+  const failed = new Promise<never>((_, reject) => page.on('pageerror', e => reject(new Error(`${label}: ${e.message}`))));
+  failed.catch(() => {}); // An error after the card is ready is still caught below, with the others.
+  await Promise.race([page.locator('html[data-ready="true"]').waitFor({timeout: 180_000}), failed])
+    .catch(error => { throw /^page\./.test(error?.message) || error?.name === 'TimeoutError' ? new Error(`${label}: ${errors.join('\n') || NOT_READY}`) : error; });
   const report: CardReport = JSON.parse(await page.locator('html').getAttribute('data-report') || '{}');
   const fonts = await page.evaluate(() => [...document.fonts].map(f => f.status));
   if (fonts.includes('error') || (slide.title && !fonts.includes('loaded'))) throw new Error(`Fonts failed to load: ${label}`);
@@ -540,7 +546,7 @@ async function renderCard(run: Run, page: Page, {locale, kind, index, slide, fil
 /** One card of a README strip, drawn for its place in the strip, as PNG. */
 async function renderStripCard(run: Run, page: Page, locale: string, kind: string, index: number, position: string): Promise<Buffer> {
   await page.goto(`${run.base}/studio/preview.html?locale=${locale}&kind=${kind}&slide=${index}&strip=${position}`);
-  await page.locator('html[data-ready="true"]').waitFor({timeout: 30_000});
+  await page.locator('html[data-ready="true"]').waitFor({timeout: 180_000});
   return page.screenshot({type: 'png', scale: 'css'});
 }
 

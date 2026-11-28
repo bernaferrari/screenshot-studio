@@ -53,10 +53,10 @@ The same card in each of the six themes. Every theme recolors from three [shadcn
 
 ## Real 3D phones
 
-Add `tilt` to a card's layout and its phone turns in perspective as a real 3D device, built like one: an iPhone Pro's thickness, black glass around the screen, a metal band around the sides and a soft shadow on the card. `3d` stands it up straight, and one CSS variable, `--depth`, makes any device 3D (or thicker) from the theme. Try it: `npx screenshot-studio demo --3d`.
+Add `tilt` to a card's layout and its phone turns in perspective as a real 3D device, built like one: an iPhone Pro's thickness, black glass around the screen, a matte body (white, or the theme's color) and a soft shadow on the card. `3d` stands it up straight, and one CSS variable, `--depth`, makes any device 3D (or thicker) from the theme. Try it: `npx screenshot-studio demo --3d`.
 
 <p align="center">
-  <img src="docs/images/depth.jpg" width="100%" alt="The demo's three WiFi Weakspot cards in porcelain as real 3D phones: black glass, metal edges, tilted so their depth shows">
+  <img src="docs/images/depth.jpg" width="100%" alt="The demo's three WiFi Weakspot cards in porcelain as real 3D phones: black glass, white bodies, tilted so their depth shows">
 </p>
 
 ## Zoom in on what matters
@@ -64,7 +64,7 @@ Add `tilt` to a card's layout and its phone turns in perspective as a real 3D de
 A callout lifts part of the real screen out and magnifies it. Pick it as a UI element from the capture's accessibility tree, not a box of pixels, and it follows that element into every language, wherever the translation moves it.
 
 <p align="center">
-  <img src="docs/images/callouts.jpg" width="100%" alt="One callout picked from the accessibility tree: WiFi Weakspot's signal card lifted out of its home screen, magnified, in English, German and Chinese">
+  <img src="docs/images/callouts.jpg" width="100%" alt="One callout picked from the accessibility tree: WiFi Weakspot's signal card lifted out of its home screen, wider than the phone, in English, German and Chinese">
 </p>
 
 ## Checked like a reviewer would

@@ -170,7 +170,7 @@ decorative away from the headline, and inside the card: a motif cut at a card's 
 ## 3D devices
 
 Phones and tablets can be real 3D devices, built like the real thing: an iPhone Pro's thickness (8.75 mm on 71.9 mm),
-black glass around the capture on the screen, a metal band around the sides and a soft shadow on the card (three.js,
+black glass around the capture on the screen, a matte body around the sides and a soft shadow on the card (three.js,
 loaded only for the cards that have one). It's one CSS variable on the frame, `--depth`: the device's
 thickness as a multiple of the real one's. `0`, the default, is the flat frame.
 
@@ -184,7 +184,7 @@ thickness as a multiple of the real one's. `0`, the default, is the flat frame.
 | Keep a card's, or one device's, flat frame | the layout word `flat`, or `flat` in the device's role (wins over everything) |
 
 The device takes its pose from its frame's CSS `transform`, so any `perspective(…) rotateY(…)` of your own works too,
-and the color of its metal band from `--device-body` (silver by default). The flat frame stays in place, hidden, so layout, bounds
+and its body color from `--device-body` (white by default). The flat frame stays in place, hidden, so layout, bounds
 checks and callouts work as before; in a theme, `ctx.devices[i].canvas` is the 3D drawing (to clip it at a panel's
 edge in `decorate`, say). `npx screenshot-studio demo --3d` shows it.
 

@@ -53,7 +53,7 @@ h1 ins{text-decoration:none}
    flat, on a card or in a device's role, keeps the flat frame whatever else says. --device-body colors the body. In the
    studio layer, so a theme's own --depth or transform wins (except over flat). */
 @layer studio{
-  .tilt .device{--depth:1;transform:var(--tilt,perspective(2200px) rotateY(-24deg) rotateX(8deg) rotateZ(2deg))}
+  .tilt .device{--depth:1;transform:var(--tilt,perspective(2200px) rotateY(-28deg) rotateX(9deg) rotateZ(2deg))}
   [class~="3d"] .device{--depth:1}
   .flat .device,.device.flat{--depth:0 !important}
 }

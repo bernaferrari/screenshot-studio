@@ -61,7 +61,7 @@
     "build:ui": "vite build && node scripts/install-ui.mts",
     "schemas": "node scripts/schemas.mts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json && tsc -p tsconfig.themes.json",
-    "test:golden": "node --test test/golden.test.cts test/demo.test.cts"
+    "test:golden": "node --test --test-concurrency=1 test/golden.test.cts test/demo.test.cts"
   },
   "dependencies": {
     "agent-device": "^0.21.35",

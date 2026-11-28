@@ -116,9 +116,12 @@ function callouts() {
   const profiles = JSON.parse(fs.readFileSync(path.join(at, 'profiles.json'), 'utf8'));
   Object.assign(profiles.phone, {captureWidth: 1080, captureHeight: 2340});
   fs.writeFileSync(path.join(at, 'profiles.json'), JSON.stringify(profiles));
-  // The signal card on the home screen, by its place in the UI tree: the reading and its verdict.
+  // The signal card on the home screen, by its place in the UI tree. The phone stands smaller on the left; the card
+  // comes out of it, larger, breaking past its right edge into the room beside it.
   fs.writeFileSync(path.join(at, 'gallery.json'), JSON.stringify({phone: [{feature: 'home', raw: 'phone/home.png', layout: 'big',
-    callouts: [{x: 40, y: 370, w: 1000, h: 713, target: '1.0.0.0.0.0.0.0.0.0.0', targetMode: 'element', mag: 1.3, dy: -30, radius: 52}]}]}));
+    vars: {'--device-left': '64px', '--device-width': '640px', '--device-top': '640px'},
+    callouts: [{x: 40, y: 370, w: 1000, h: 713, target: '1.0.0.0.0.0.0.0.0.0.0', targetMode: 'element', radius: 46,
+      place: {left: 300, top: 900, width: 740}}]}]}));
   const run = spawnSync(process.execPath, [studio, 'export', '--listing', at], {encoding: 'utf8'});
   if (run.status !== 0) throw new Error(`callout export failed:\n${run.stdout}${run.stderr}`);
   const cards = locales.map(([locale, name]) => [image(path.join(at, locale, 'phone/01-home.jpg')), name]);
