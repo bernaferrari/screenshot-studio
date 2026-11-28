@@ -170,7 +170,7 @@ decorative away from the headline, and inside the card: a motif cut at a card's 
 ## 3D devices
 
 Phones and tablets can be real 3D devices, built like the real thing: an iPhone Pro's thickness (8.75 mm on 71.9 mm),
-black glass around the capture on the screen, a matte body around the sides and a soft shadow on the card (three.js,
+black glass around the capture on the screen and a matte body around the sides (three.js,
 loaded only for the cards that have one). It's one CSS variable on the frame, `--depth`: the device's
 thickness as a multiple of the real one's. `0`, the default, is the flat frame.
 

@@ -1,6 +1,6 @@
 // Real 3D devices, for frames with a --depth: each phone or tablet frame is drawn by three.js (MIT) as a device with
 // true thickness (an iPhone 17 Pro is 8.75 mm deep on 71.9 mm wide; a tablet about 6 mm on 165 mm), built like one:
-// black glass around the capture on its screen, a matte body around its sides, and a soft shadow on the card. It is
+// black glass around the capture on its screen and a matte body around its sides. It is
 // posed exactly where the frame's CSS puts it: flat, or tilted by its `transform` (perspective(…) rotateY(…)…). The
 // DOM frame stays in place, hidden, so layout, bounds checks and callouts still see it; a canvas over the card draws
 // the device. The body takes `--device-body`, white by default.
@@ -66,8 +66,6 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
   let screenGeo: THREE.ShapeGeometry | null = null;
   let screenMat: THREE.MeshBasicMaterial | null = null;
   let texture: THREE.Texture | null = null;
-  let shadowGeo: THREE.PlaneGeometry | null = null;
-  let shadowMat: THREE.ShadowMaterial | null = null;
 
   try {
     renderer.setPixelRatio(window.devicePixelRatio * 1.5);
@@ -85,26 +83,6 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(-1.4, 1.1, 1.3);
     scene.add(key);
-    // The shadow on the card, as in a product shot: soft and light, falling down and to the right, the device hovering just in front of
-    // the card. Variance shadow maps blur it; a light from above and in front casts it (and adds a touch of light).
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.VSMShadowMap;
-    const reach = Math.max(W, H) * 1.3;
-    const caster = new THREE.DirectionalLight(0xffffff, .15);
-    caster.position.set(-.55, .95, 1).multiplyScalar(reach);
-    caster.castShadow = true;
-    Object.assign(caster.shadow.camera, {left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: reach * 4});
-    caster.shadow.mapSize.set(1024, 1024);
-    caster.shadow.radius = 26;
-    caster.shadow.blurSamples = 24;
-    caster.shadow.bias = -.0004;
-    scene.add(caster);
-    shadowGeo = new THREE.PlaneGeometry(cardW * 6, cardH * 6);
-    shadowMat = new THREE.ShadowMaterial({opacity: .2});
-    const ground = new THREE.Mesh(shadowGeo, shadowMat);
-    ground.position.set(0, 0, -short * thickness - short * .12);
-    ground.receiveShadow = true;
-    scene.add(ground);
 
     const fill = new THREE.DirectionalLight(0xffffff, .7);
     fill.position.set(1.5, .3, .6);
@@ -136,7 +114,6 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
     face = new THREE.MeshStandardMaterial({color: 0x0a0a0c, roughness: .45, metalness: 0});
     edge = new THREE.MeshStandardMaterial({color, roughness: .7, metalness: 0});
     const shell = new THREE.Mesh(body, [face, edge]);
-    shell.castShadow = true;
     device.add(shell);
 
     // The screen: the capture on a rounded rectangle just in front of the face, unlit so it keeps its colors.
@@ -177,8 +154,6 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
     screenGeo?.dispose();
     screenMat?.dispose();
     texture?.dispose();
-    shadowGeo?.dispose();
-    shadowMat?.dispose();
     envRT?.dispose();
     pmrem.dispose();
     room.dispose();
