@@ -1,11 +1,12 @@
 // Real 3D devices, for frames with a --depth: each phone or tablet frame is drawn by three.js (MIT) as a device with
 // true thickness (an iPhone 17 Pro is 8.75 mm deep on 71.9 mm wide; a tablet about 6 mm on 165 mm), built like one:
-// black glass around the capture on its screen and a matte body around its sides. It is
+// black glass around the capture on its screen, a matte body with a flat band around its sides, and a phone's buttons. It is
 // posed exactly where the frame's CSS puts it: flat, or tilted by its `transform` (perspective(…) rotateY(…)…). The
 // DOM frame stays in place, hidden, so layout, bounds checks and callouts still see it; a canvas over the card draws
 // the device. The body takes `--device-body`, white by default.
 import * as THREE from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {depthOf} from './devices';
 
 const roundedRect = (w: number, h: number, r: number) => {
@@ -52,7 +53,8 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
   const W = front.offsetWidth, H = front.offsetHeight;
   const bezel = parseFloat(style.paddingLeft) || 0, radius = parseFloat(style.borderTopLeftRadius) || 0;
   const cx = front.offsetLeft + W / 2, cy = front.offsetTop + H / 2;
-  const short = Math.min(W, H), thickness = (front.classList.contains('device-frame-tablet') ? DEPTH.tablet : DEPTH.phone) * amount;
+  const tablet = front.classList.contains('device-frame-tablet');
+  const short = Math.min(W, H), thickness = (tablet ? DEPTH.tablet : DEPTH.phone) * amount;
   const {perspective, rotation} = pose(front);
 
   const glCanvas = document.createElement('canvas');
@@ -63,12 +65,14 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
   let body: THREE.ExtrudeGeometry | null = null;
   let face: THREE.MeshStandardMaterial | null = null;
   let edge: THREE.MeshStandardMaterial | null = null;
+  let control: THREE.MeshStandardMaterial | null = null;
+  const buttons: THREE.BufferGeometry[] = [];
   let screenGeo: THREE.ShapeGeometry | null = null;
   let screenMat: THREE.MeshBasicMaterial | null = null;
   let texture: THREE.Texture | null = null;
 
   try {
-    renderer.setPixelRatio(window.devicePixelRatio * 1.5);
+    renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(cardW, cardH, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -103,7 +107,7 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
 
     // The body: the frame's outline extruded backwards, its edge rounded by a bevel. Its front face is the CSS frame's
     // plane (z = 0), so the outline lands exactly where the frame's does.
-    const depth = short * thickness, round = Math.min(depth * .3, short * .012);
+    const depth = short * thickness, round = Math.min(depth * .12, short * .012);
     body = new THREE.ExtrudeGeometry(roundedRect(W - 2 * round, H - 2 * round, Math.max(1, radius - round)), {
       depth: Math.max(1, depth - 2 * round), bevelEnabled: true, bevelThickness: round, bevelSize: round, bevelSegments: 16, curveSegments: 48,
     });
@@ -115,6 +119,25 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
     edge = new THREE.MeshStandardMaterial({color, roughness: .7, metalness: 0});
     const shell = new THREE.Mesh(body, [face, edge]);
     device.add(shell);
+
+    // A phone's buttons, where an iPhone Pro has them (in mm on a 71.9 x 150 mm phone): the Action button and volume
+    // on the left, the side button and Camera Control on the right, each standing half a millimetre off the band.
+    if (!tablet) {
+      const mmX = W / 71.9, mmY = H / 150;
+      const button = (side: -1 | 1, centre: number, length: number, standOff = .5, material: THREE.Material = edge!) => {
+        const geometry = new RoundedBoxGeometry(standOff * 2 * mmX, length * mmY, depth * .36, 3, standOff * mmX * .9);
+        buttons.push(geometry);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(side * W / 2, H / 2 - centre * mmY, -depth / 2);
+        device.add(mesh);
+      };
+      button(-1, 29, 8);
+      button(-1, 45, 14);
+      button(-1, 62, 14);
+      button(1, 42, 19);
+      control = new THREE.MeshStandardMaterial({color: new THREE.Color(color).multiplyScalar(.82), roughness: .35, metalness: 0});
+      button(1, 100, 18, .25, control);
+    }
 
     // The screen: the capture on a rounded rectangle just in front of the face, unlit so it keeps its colors.
     const img = front.querySelector<HTMLImageElement>('.screen img')!;
@@ -151,6 +174,8 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
     body?.dispose();
     face?.dispose();
     edge?.dispose();
+    control?.dispose();
+    for (const geometry of buttons) geometry.dispose();
     screenGeo?.dispose();
     screenMat?.dispose();
     texture?.dispose();
