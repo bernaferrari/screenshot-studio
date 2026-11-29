@@ -170,7 +170,7 @@ decorative away from the headline, and inside the card: a motif cut at a card's 
 ## 3D devices
 
 Phones and tablets can be real 3D devices, built like the real thing: an iPhone Pro's thickness (8.75 mm on 71.9 mm),
-black glass around the capture on the screen, a matte body with a flat band around the sides, and a phone's buttons where an iPhone Pro has them (three.js,
+black glass around the capture on the screen and a matte body with a flat band around the sides (three.js,
 loaded only for the cards that have one). It's one CSS variable on the frame, `--depth`: the device's
 thickness as a multiple of the real one's. `0`, the default, is the flat frame.
 
@@ -187,6 +187,26 @@ The device takes its pose from its frame's CSS `transform`, so any `perspective(
 and its body color from `--device-body` (white by default). The flat frame stays in place, hidden, so layout, bounds
 checks and callouts work as before; in a theme, `ctx.devices[i].canvas` is the 3D drawing (to clip it at a panel's
 edge in `decorate`, say). `npx screenshot-studio demo --3d` shows it.
+
+### Your own device model
+
+A real device model can replace the built-in phone: point `--device-model` at a glTF file in the app's
+`store-listing/`, a `.glb` (one file) or a `.gltf` with its `.bin` and textures beside it. glTF is the web's 3D
+format: Blender, Sketchfab and most 3D tools export it.
+
+```css
+.device{--depth:1; --device-model:"models/iphone/scene.gltf"}
+.tablet10 .device{--device-model:none}            /* only the phones */
+```
+
+The capture goes on the model's screen: the part whose node or material has "screen" in its name, or the one
+`--device-screen: "Front_Screen"` names. It is mapped straight across the screen's face, and the model is scaled so its
+screen covers the frame's screen exactly, so layout, callouts and bounds checks work as before. The model should stand
+upright with its screen toward +z (one facing -z is turned around); it is lit like the built-in phone and keeps its
+own materials. It takes the pose and every other rule above, and loads once per card.
+
+The studio never ships a model. A model you may not redistribute stays out of public repositories (git-ignore
+`store-listing/models/`); the exported images are what you publish.
 
 ## Fonts
 

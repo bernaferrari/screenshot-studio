@@ -53,7 +53,7 @@ The same card in each of the six themes. Every theme recolors from three [shadcn
 
 ## Real 3D phones
 
-Add `tilt` to a card's layout and its phone turns in perspective as a real 3D device, built like one: an iPhone Pro's thickness, black glass around the screen, a flat band with the buttons where an iPhone has them, and a matte body, white or the theme's color. `3d` stands it up straight, and one CSS variable, `--depth`, makes any device 3D (or thicker) from the theme. Try it: `npx screenshot-studio demo --3d`.
+Add `tilt` to a card's layout and its phone turns in perspective as a real 3D device, built like one: an iPhone Pro's thickness, black glass around the screen and a matte body with a flat band, white or the theme's color. `3d` stands it up straight, and one CSS variable, `--depth`, makes any device 3D (or thicker) from the theme. Or bring your own device: `--device-model` loads a glTF model from your app, with the capture on its screen ([3D devices](docs/themes.md#3d-devices)). Try it: `npx screenshot-studio demo --3d`.
 
 <p align="center">
   <img src="docs/images/depth.jpg" width="100%" alt="The demo's three WiFi Weakspot cards in porcelain as real 3D phones: black glass, white bodies, tilted so their depth shows">

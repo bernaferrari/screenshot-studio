@@ -232,3 +232,54 @@ test('a theme\'s shader paints the background in strip pixels, so it continues a
   assert.equal(broken.ok, false);
   assert.match(broken.error, /shader doesn't compile[\s\S]*line 1/);
 });
+
+test('--device-model draws a theme\'s own glTF device, with the capture on the part named like its screen', {timeout: 300_000}, async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-model-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const listing = path.join(root, 'store-listing');
+  fs.cpSync(path.join(__dirname, 'fixtures', 'golden'), listing, {recursive: true});
+  const theme = path.join(__dirname, '..', 'themes', 'starter');
+  for (const file of ['theme.css', 'theme.ts']) fs.copyFileSync(path.join(theme, file), path.join(listing, file));
+  // A tiny phone in metres, facing +z: a body box and, just in front of it, a quad for its screen.
+  const quad = (x, y, z, w, h) => [x - w, y - h, z, x + w, y - h, z, x + w, y + h, z, x - w, y + h, z];
+  const box = [...quad(0, 0, 0, .036, .075), ...quad(0, 0, -.008, .036, .075)];
+  const screen = quad(0, 0, .0005, .033, .071);
+  const floats = new Float32Array([...box, ...screen]), indices = new Uint16Array([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 1, 2, 0, 2, 3]);
+  const bytes = Buffer.concat([Buffer.from(floats.buffer), Buffer.from(indices.buffer)]);
+  const range = values => ({min: [0, 1, 2].map(i => Math.min(...values.filter((_, j) => j % 3 === i))), max: [0, 1, 2].map(i => Math.max(...values.filter((_, j) => j % 3 === i)))});
+  const write = screenName => fs.writeFileSync(path.join(listing, 'models', 'phone.gltf'), JSON.stringify({
+    asset: {version: '2.0'}, scene: 0, scenes: [{nodes: [0, 1]}],
+    nodes: [{name: 'Body', mesh: 0}, {name: screenName, mesh: 1}],
+    meshes: [{primitives: [{attributes: {POSITION: 0}, indices: 2, material: 0}]}, {primitives: [{attributes: {POSITION: 1}, indices: 3, material: 1}]}],
+    materials: [{name: 'Metal', pbrMetallicRoughness: {baseColorFactor: [.7, .7, .72, 1], metallicFactor: .5, roughnessFactor: .4}}, {name: 'Display'}],
+    buffers: [{byteLength: bytes.length, uri: `data:application/octet-stream;base64,${bytes.toString('base64')}`}],
+    bufferViews: [{buffer: 0, byteOffset: 0, byteLength: 96}, {buffer: 0, byteOffset: 96, byteLength: 48}, {buffer: 0, byteOffset: 144, byteLength: 24}, {buffer: 0, byteOffset: 168, byteLength: 12}],
+    accessors: [{bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', ...range(box)}, {bufferView: 1, componentType: 5126, count: 4, type: 'VEC3', ...range(screen)},
+      {bufferView: 2, componentType: 5123, count: 12, type: 'SCALAR'}, {bufferView: 3, componentType: 5123, count: 6, type: 'SCALAR'}],
+  }));
+  fs.mkdirSync(path.join(listing, 'models'));
+  const css = fs.readFileSync(path.join(listing, 'theme.css'), 'utf8');
+  const render = async extra => {
+    fs.writeFileSync(path.join(listing, 'theme.css'), css + extra);
+    return exportListing({listing, locales: ['en-US'], gallery: 'phone', card: 0, jobs: 1, log: () => {}});
+  };
+  const built = await render('\n.device{--depth:1}\n');
+  assert.equal(built.ok, true, built.error);
+  const ownImage = () => fs.readFileSync(path.join(listing, built.cards[0].file));
+  const builtIn = ownImage();
+
+  write('Front_Screen');
+  const own = await render('\n.device{--depth:1;--device-model:"models/phone.gltf"}\n');
+  assert.equal(own.ok, true, own.error);
+  assert.notDeepEqual(ownImage(), builtIn, 'the model replaces the built-in phone');
+
+  write('Glass');
+  const unnamed = await render('\n.device{--depth:1;--device-model:"models/phone.gltf"}\n');
+  assert.equal(unnamed.ok, false);
+  assert.match(unnamed.error, /no part named like "screen".*--device-screen/);
+  assert.equal((await render('\n.device{--depth:1;--device-model:"models/phone.gltf";--device-screen:"Glass"}\n')).ok, true, '--device-screen names it');
+
+  const missing = await render('\n.device{--depth:1;--device-model:"models/nope.glb"}\n');
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /device model models\/nope\.glb didn't load/);
+});
