@@ -177,7 +177,7 @@ export function GalleryView({
     ) : null;
 
   return (
-    <div ref={gallery} className="@container/gallery space-y-1">
+    <div ref={gallery} className="@container/gallery space-y-4">
       <GalleryToolbar
         model={model}
         route={route}
@@ -224,16 +224,11 @@ export function GalleryView({
               states={states}
             />
           )}
-          {inspecting && (
-            <p className="text-xs text-muted-foreground">
-              ← → move between cards · Esc closes the inspector
-            </p>
-          )}
         </div>
         {inspecting && wide && (
           <aside
             aria-label="Card inspector"
-            className="sticky top-[4.5rem] flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm"
+            className="sticky top-[4.5rem] flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]"
           >
             {inspector}
           </aside>

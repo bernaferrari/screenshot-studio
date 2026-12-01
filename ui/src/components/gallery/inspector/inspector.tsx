@@ -1,7 +1,14 @@
 import type { MouseEvent } from "react";
-import { ChevronLeft, ChevronRight, Crop, Maximize2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/common";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Crop,
+  Maximize2,
+  X,
+} from "lucide-react";
+import { IconButton, Kbd } from "@/components/common";
+import { reportNotes } from "@/lib/report";
 import { position, pretty } from "@/lib/format";
 import {
   cardsFor,
@@ -47,6 +54,12 @@ export function Inspector({
   const cards = cardsFor(model.galleries, kind),
     card = cards[index],
     profile = model.profiles[kind];
+  const report = state?.status === "ready" ? state.report : null,
+    attention =
+      state?.status === "failed" ||
+      issues.length > 0 ||
+      reportNotes(report, model.reference).length > 0,
+    clean = state?.status === "ready" && !attention;
   return (
     <div
       className="inspector flex min-h-0 flex-col"
@@ -54,17 +67,38 @@ export function Inspector({
       aria-label={`${pretty(card.feature)} card`}
       role="region"
     >
-      <header className="flex items-start gap-2 border-b px-5 py-3.5">
+      <header className="flex items-center gap-2 border-b py-3 pr-3 pl-5">
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {position(index)} of {cards.length} ·{" "}
-            {profile.label || pretty(kind)}
-          </p>
-          <h2 className="truncate text-base font-semibold tracking-tight">
+          <h2 className="truncate text-[15px] leading-tight font-semibold">
             {pretty(card.feature)}
           </h2>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            <span>
+              {profile.label || pretty(kind)} · {position(index)} of{" "}
+              {cards.length}
+            </span>
+            {clean && (
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                <span aria-hidden>·</span>
+                <Check className="size-3" />
+                No issues
+              </span>
+            )}
+          </p>
         </div>
-        <div className="-mr-2 flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center">
+          <IconButton label="Open in viewer" onClick={onView}>
+            <Maximize2 />
+          </IconButton>
+          {devicesFor(card).length > 0 && (
+            <IconButton
+              label={card.callouts?.length ? "Edit callout" : "Pick callout"}
+              onClick={onPicker}
+            >
+              <Crop />
+            </IconButton>
+          )}
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <IconButton
             label="Previous card"
             onClick={() => onMove(-1)}
@@ -84,19 +118,14 @@ export function Inspector({
           </IconButton>
         </div>
       </header>
-      <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        <div className="flex flex-wrap gap-2 px-5 py-3">
-          <Button size="sm" variant="outline" onClick={onView}>
-            <Maximize2 />
-            Open in viewer
-          </Button>
-          {devicesFor(card).length > 0 && (
-            <Button size="sm" variant="outline" onClick={onPicker}>
-              <Crop />
-              {card.callouts?.length ? "Edit callout" : "Pick callout"}
-            </Button>
-          )}
-        </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {attention && (
+          <CardChecks
+            state={state}
+            issues={issues}
+            reference={model.reference}
+          />
+        )}
         <CardWords
           session={session}
           model={model}
@@ -104,10 +133,20 @@ export function Inspector({
           card={card}
           locale={locale}
         />
-        <CardChecks state={state} issues={issues} reference={model.reference} />
         <CardCaptures model={model} card={card} locale={locale} />
         <CardLayout model={model} kind={kind} card={card} index={index} />
       </div>
+      <footer className="hidden items-center gap-3 border-t bg-muted/30 px-5 py-2 text-[11px] text-muted-foreground sm:flex">
+        <span className="flex items-center gap-1">
+          <Kbd>←</Kbd>
+          <Kbd>→</Kbd>
+          move
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>Esc</Kbd>
+          close
+        </span>
+      </footer>
     </div>
   );
 }

@@ -1,8 +1,12 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Crop, Maximize2 } from "lucide-react";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { IconButton, Status } from "@/components/common";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Status } from "@/components/common";
 import { useMediaViewer } from "@/components/viewer/media-viewer";
 import { language, position, pretty } from "@/lib/format";
 import { artworkMedia } from "@/lib/media";
@@ -102,69 +106,84 @@ export function GalleryStrip(props: StripProps) {
   };
   const label = model.profiles[kind].label || pretty(kind);
   return (
-    <Card
-      className="canvas-surface gap-0 overflow-hidden bg-muted/30 py-0 shadow-none"
+    <div
+      className="canvas-surface group/strip relative overflow-hidden rounded-xl border bg-muted/40"
       data-joined={joined}
       data-preview-source={source}
     >
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-1 [.border-b]:pb-1">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="font-medium">{label}</span>
-          <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
-            {model.profiles[kind].width} × {model.profiles[kind].height} ·{" "}
-            {language(locale)}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="mr-2 text-xs text-muted-foreground tabular-nums">
-            {range}
-          </span>
-          <IconButton
-            label="Previous screenshot cards"
-            disabled={edges[0]}
-            onClick={() => move(-1)}
-          >
-            <ArrowLeft />
-          </IconButton>
-          <IconButton
-            label="Next screenshot cards"
-            disabled={edges[1]}
-            onClick={() => move(1)}
-          >
-            <ArrowRight />
-          </IconButton>
-        </div>
-      </CardHeader>
-      <CardContent className="min-w-0 p-0">
-        <ScrollArea
-          orientation="horizontal"
-          ref={scroll}
-          className="gallery-scroll w-full"
-          onScrollCapture={update}
-          role="region"
-          aria-label={`${label} screenshot cards`}
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.target !== e.currentTarget) return;
-            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-              e.preventDefault();
-              move(e.key === "ArrowLeft" ? -1 : 1);
-            }
-          }}
+      <ScrollArea
+        orientation="horizontal"
+        ref={scroll}
+        className="gallery-scroll w-full"
+        onScrollCapture={update}
+        role="region"
+        aria-label={`${label} screenshot cards`}
+        aria-description={`${model.profiles[kind].width} × ${model.profiles[kind].height} · ${language(locale)}${range ? ` · showing ${range}` : ""}`}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            move(e.key === "ArrowLeft" ? -1 : 1);
+          }
+        }}
+      >
+        <div
+          className={cn(
+            "flex w-max items-start px-5 pt-5 pb-3",
+            joined ? "gap-0" : "gap-5",
+          )}
         >
-          <div
-            className={cn(
-              "flex w-max items-start p-2 sm:p-3",
-              joined ? "gap-0" : "gap-4",
-            )}
-          >
-            {cards.map((card, index) => (
-              <PreviewCard key={index} {...props} card={card} index={index} />
-            ))}
-          </div>
-        </ScrollArea>
-      </CardContent>
-    </Card>
+          {cards.map((card, index) => (
+            <PreviewCard key={index} {...props} card={card} index={index} />
+          ))}
+        </div>
+      </ScrollArea>
+      <StripArrow
+        side="left"
+        label="Previous screenshot cards"
+        hidden={edges[0]}
+        onClick={() => move(-1)}
+      />
+      <StripArrow
+        side="right"
+        label="Next screenshot cards"
+        hidden={edges[1]}
+        onClick={() => move(1)}
+      />
+    </div>
+  );
+}
+
+/** A round arrow on the strip's edge, shown while there is more to scroll that way. */
+function StripArrow({
+  side,
+  label,
+  hidden,
+  onClick,
+}: {
+  side: "left" | "right";
+  label: string;
+  hidden: boolean;
+  onClick(): void;
+}) {
+  const Icon = side === "left" ? ArrowLeft : ArrowRight;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      tabIndex={-1}
+      onClick={onClick}
+      className={cn(
+        "absolute top-[calc(50%-1.5rem)] z-20 grid size-9 -translate-y-1/2 place-items-center rounded-full border bg-background/90 text-foreground shadow-md backdrop-blur transition-[opacity,scale] duration-150 ease-out outline-none hover:bg-background active:scale-95 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        side === "left" ? "left-3" : "right-3",
+        hidden
+          ? "pointer-events-none scale-90 opacity-0"
+          : "opacity-0 group-hover/strip:opacity-100 group-focus-within/strip:opacity-100 [@media(hover:none)]:opacity-100",
+      )}
+    >
+      <Icon className="size-4" />
+    </button>
   );
 }
 
@@ -179,6 +198,7 @@ const PreviewCard = memo(function PreviewCard({
   source,
   revision,
   exportRevision,
+  joined,
   selected,
   onSelect,
   onPicker,
@@ -225,9 +245,28 @@ const PreviewCard = memo(function PreviewCard({
         ) : null,
       ].filter(Boolean)
     : [];
+  const status =
+    source === "exported" ? (
+      state?.status === "missing" ? (
+        <Status tone="warning">Not exported</Status>
+      ) : null
+    ) : state?.status === "failed" ? (
+      <Status tone="danger">Preview unavailable</Status>
+    ) : !report ? (
+      <span className="text-muted-foreground/80">Rendering…</span>
+    ) : (
+      <>
+        {problems}
+        {report.fit > 0 && report.fit < 1 && (
+          <span className="text-muted-foreground">
+            Fitted {Math.round(report.fit * 100)}%
+          </span>
+        )}
+      </>
+    );
   return (
     <div
-      className="screenshot-card shrink-0"
+      className="screenshot-card group/card relative shrink-0"
       style={{ width }}
       data-selected={active || undefined}
     >
@@ -237,10 +276,13 @@ const PreviewCard = memo(function PreviewCard({
         aria-pressed={active}
         onClick={() => onSelect(index)}
         className={cn(
-          "frame relative block cursor-pointer rounded-md shadow-sm outline-none transition-shadow focus-visible:ring-[3px] focus-visible:ring-ring/60",
+          "frame relative block cursor-pointer outline-2 outline-offset-[3px] outline-transparent transition-[outline-color,box-shadow] duration-150",
+          joined
+            ? "rounded-none"
+            : "rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_14px_-4px_rgb(0_0_0/0.12)]",
           active
-            ? "ring-2 ring-primary ring-offset-2 ring-offset-background"
-            : "hover:ring-2 hover:ring-ring/40",
+            ? cn("z-10 outline-foreground", joined && "-outline-offset-2")
+            : "hover:outline-foreground/15 focus-visible:outline-ring",
         )}
       >
         <CardFrame
@@ -255,53 +297,67 @@ const PreviewCard = memo(function PreviewCard({
             revision,
             exportRevision,
           }}
-          className="border"
+          className={joined ? "rounded-none" : "rounded-lg ring-1 ring-black/5"}
           onState={(next) => onState(key, next)}
         />
       </button>
-      <div className="space-y-2 px-1 pt-3">
-        <div className="flex min-w-0 items-center gap-2 text-xs">
-          <span className="text-muted-foreground tabular-nums">
+      <div className="pointer-events-none absolute top-2 right-2 z-20 flex gap-1 opacity-0 transition-opacity duration-150 group-focus-within/card:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100">
+        {devicesFor(card).length > 0 && (
+          <CardAction label="Pick callout" onClick={() => onPicker(kind, index)}>
+            <Crop />
+          </CardAction>
+        )}
+        <CardAction
+          label={`Open ${name} in image viewer`}
+          onClick={view}
+          disabled={source === "exported" && state?.status === "missing"}
+        >
+          <Maximize2 />
+        </CardAction>
+      </div>
+      <div className={cn("flex min-h-12 flex-col gap-1 pt-2.5", joined ? "px-2" : "px-0.5")}>
+        <div className="flex min-w-0 items-baseline gap-2 text-[13px]">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {position(index)}
           </span>
-          <span className="truncate font-medium">{name}</span>
-          <div className="ml-auto flex">
-            {devicesFor(card).length > 0 && (
-              <IconButton
-                label="Pick callout"
-                onClick={() => onPicker(kind, index)}
-              >
-                <Crop />
-              </IconButton>
+          <span
+            className={cn(
+              "truncate",
+              active ? "font-semibold" : "font-medium text-foreground/85",
             )}
-            <IconButton
-              label={`Open ${name} in image viewer`}
-              onClick={view}
-              disabled={source === "exported" && state?.status === "missing"}
-            >
-              <Maximize2 />
-            </IconButton>
-          </div>
+          >
+            {name}
+          </span>
         </div>
-        <div className="flex min-h-6 flex-wrap gap-1">
-          {source === "exported" ? (
-            <Status tone={state?.status === "missing" ? "warning" : "muted"}>
-              {state?.status === "missing" ? "Not exported" : "Exported"}
-            </Status>
-          ) : state?.status === "failed" ? (
-            <Status tone="danger">Preview unavailable</Status>
-          ) : !report ? (
-            <span className="text-xs text-muted-foreground">Rendering…</span>
-          ) : problems.length ? (
-            problems
-          ) : (
-            <Status tone="success">Preview ready</Status>
-          )}
-          {report && report.fit > 0 && report.fit < 1 && (
-            <Status>Fitted {Math.round(report.fit * 100)}%</Status>
-          )}
+        <div className="flex min-h-5 flex-wrap items-center gap-1 text-xs">
+          {status}
         </div>
       </div>
     </div>
   );
 });
+
+/** A small action floating over a card's corner. */
+function CardAction({
+  label,
+  children,
+  ...props
+}: React.ComponentProps<"button"> & { label: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            className="pointer-events-auto grid size-7 place-items-center rounded-md bg-background/90 text-foreground shadow-sm ring-1 ring-black/10 backdrop-blur outline-none hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5"
+            {...props}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}

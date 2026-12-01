@@ -27,7 +27,7 @@ export function CardChecks({
     reference,
   );
   return (
-    <Section title="Checks">
+    <Section title="To fix">
       {state?.status === "loading" || !state ? (
         <p className="text-xs text-muted-foreground">
           Rendering the live preview…
