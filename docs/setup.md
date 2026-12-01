@@ -18,10 +18,10 @@ npx screenshot-studio init --name "My App" --platform ios               # App St
 | `--package` | The application ID; the capture build and tour use it |
 | `--screenshots` | Builds the galleries from existing images, with no emulator: a folder, sorted naturally (`2-x` before `10-x`; number the files to set the order), or a comma-separated list of files in card order. Each image goes to the phone, 7-inch or 10-inch gallery by its shape. |
 | `--theme` | The starting look (default `starter`); `npx screenshot-studio themes` lists them, [Themes](themes.md) shows them |
-| `--locales` | The languages, e.g. `en-US,de-DE` (the first is the default) |
+| `--locales` | The languages, e.g. `en-US,de-DE`. The first is the default for a starter or flat screenshot folder. With named screenshot folders, the first requested locale takes precedence when it has images. |
 | `--platform ios` | App Store galleries and an iOS simulator tour ([Capturing](capture.md#ios)) |
 
-`init` never overwrites a file: run it again and it keeps what's there. It also installs a skill for Claude Code at `.claude/skills/store-screenshots/SKILL.md` ([Agents](agents.md)).
+`init` never overwrites a file: run it again and it keeps what's there. It also installs a skill for Claude Code at `.claude/skills/store-screenshots/SKILL.md` ([Agents](agents.md)). Imported captures in every language are kept in Git by the generated ignore rules.
 
 With no `--screenshots` and no `--package`, `init` looks for screenshots the app already has: fastlane's (`fastlane/metadata/android/en-US/images/…`, or `fastlane/screenshots/en-US` on iOS), then `screenshots/` or `docs/screenshots/`. It takes the app's name from fastlane's `title.txt` (`name.txt` on iOS) too.
 

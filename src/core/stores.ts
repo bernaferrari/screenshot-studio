@@ -30,12 +30,20 @@ export function isStoreGallery(kind: string, profile: Profile, config: StudioCon
 
 export interface TextProblem {field: string; length: number; max: number; message: string}
 
-/** Fields of listing.json over the store's limits. `appName` counts as the title. */
+/** The text to validate, display and publish for a store field. */
+export function listingText(words: Listing, store: Store, field: string): string | undefined {
+  let value = words[field];
+  if (field === 'title') value = words.title ?? words.appName;
+  if (store === 'App Store' && field === 'description') value = words.description ?? words.fullDescription;
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** Fields of listing.json over the store's limits. */
 export function listingProblems(words: Listing, store: Store): TextProblem[] {
   const problems: TextProblem[] = [];
   for (const [field, max] of Object.entries(LIMITS[store])) {
-    const value = field === 'title' ? words.title ?? words.appName : words[field];
-    const length = typeof value === 'string' ? [...value].length : 0;
+    const value = listingText(words, store, field);
+    const length = value ? [...value].length : 0;
     if (length > max) problems.push({field, length, max, message: `${field} has ${length} characters; ${store} allows ${max}`});
   }
   return problems;

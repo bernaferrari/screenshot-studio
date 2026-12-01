@@ -32,6 +32,14 @@ test('init finds fastlane screenshots in every language and maps them onto one s
     }
     const untranslated = checkListing(listing).issues.filter(issue => issue.code === 'untranslated');
     assert.deepEqual(untranslated.map(issue => issue.file).sort(), ['de-DE/copy.json', 'zh-CN/copy.json']);
+    assert.equal(spawnSync('git', ['init', '-q'], {cwd: app}).status, 0);
+    const capture = locale => path.join(listing, locale, 'raw/phone', raws[0]);
+    const ignored = spawnSync('git', ['check-ignore', capture('de-DE')], {cwd: app});
+    assert.equal(ignored.status, 1, ignored.stderr.toString());
+    for (const locale of ['en-US', 'de-DE']) fs.appendFileSync(capture(locale), 'edited');
+    const rerun = spawnSync(process.execPath, [STUDIO, 'init'], {cwd: app, encoding: 'utf8'});
+    assert.equal(rerun.status, 0, rerun.stderr);
+    for (const locale of ['en-US', 'de-DE']) assert.equal(fs.readFileSync(capture(locale)).subarray(-6).toString(), 'edited');
   } finally { fs.rmSync(app, {recursive: true, force: true}); }
 });
 
@@ -99,4 +107,55 @@ test('init keeps the agent skill current: an older copy is updated and named by 
   init();
   assert.equal(fs.readFileSync(skill, 'utf8'), own);
   assert.deepEqual(skillWarnings(), []);
+});
+
+test('init labels a flat folder with the requested locale and safely writes the app name', t => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-localized-init-'));
+  t.after(() => fs.rmSync(app, {recursive: true, force: true}));
+  const folder = path.join(DEMO, 'de-DE/raw/phone');
+  const name = 'The "Daily" Journal $&';
+  const run = spawnSync(process.execPath, [STUDIO, 'init', '--name', name, '--screenshots', folder, '--locales', 'de-DE'], {cwd: app, encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr);
+  const listing = path.join(app, 'store-listing');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(listing, 'studio.json'))).defaultLocale, 'de-DE');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(listing, 'de-DE/listing.json'))).title, name);
+  assert.ok(fs.readdirSync(path.join(listing, 'de-DE/raw/phone')).length > 0);
+  assert.ok(!fs.existsSync(path.join(listing, 'en-US/raw')));
+});
+
+test('programmatic CLI calls keep their own listing selection', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-cli-scope-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const {main} = require('../studio/studio.cjs');
+  const first = path.join(root, 'first'), second = path.join(root, 'second');
+  for (const app of [first, second]) {
+    const run = spawnSync(process.execPath, [STUDIO, 'init', app], {cwd: root, encoding: 'utf8'});
+    assert.equal(run.status, 0, run.stderr);
+  }
+  const previous = process.cwd();
+  try {
+    process.chdir(second);
+    assert.equal(await main(['locales', '--listing', first]), 0);
+    assert.equal(await main(['locales', '--init', 'es-ES']), 0);
+  } finally { process.chdir(previous); }
+  assert.ok(fs.existsSync(path.join(second, 'store-listing/es-ES/copy.json')));
+  assert.ok(!fs.existsSync(path.join(first, 'store-listing/es-ES/copy.json')));
+});
+
+test('readme finds the Git root without a studio listing', t => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-readme-cwd-'));
+  t.after(() => fs.rmSync(app, {recursive: true, force: true}));
+  assert.equal(spawnSync('git', ['init', '-q'], {cwd: app}).status, 0);
+  fs.mkdirSync(path.join(app, 'nested'));
+  fs.writeFileSync(path.join(app, 'README.md'), '# README from the working repository');
+  fs.writeFileSync(path.join(app, 'gh'), `#!${process.execPath}
+const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+if (input.text.includes('README from the working repository')) console.error('Read the working README');
+process.exit(1);
+`, {mode: 0o755});
+  const run = spawnSync(process.execPath, [STUDIO, 'readme'], {
+    cwd: path.join(app, 'nested'), encoding: 'utf8',
+    env: {...process.env, PATH: app + path.delimiter + process.env.PATH},
+  });
+  assert.match(run.stderr, /Read the working README/);
 });

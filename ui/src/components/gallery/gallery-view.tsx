@@ -6,7 +6,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { CalloutPicker } from "@/components/callout/callout-picker";
+import { CalloutPicker, type PickerSelection } from "@/components/callout/callout-picker";
 import { EmptyState } from "@/components/common";
 import { useMediaViewer } from "@/components/viewer/media-viewer";
 import { pretty } from "@/lib/format";
@@ -70,9 +70,7 @@ export function GalleryView({
       760,
     ),
     [states, setStates] = useState<ReadonlyMap<string, FrameState>>(new Map()),
-    [picker, setPicker] = useState<{ kind: string; index: number } | null>(
-      null,
-    ),
+    [picker, setPicker] = useState<PickerSelection | null>(null),
     strips = useRef(new Map<string, Strip>()),
     wide = useMediaQuery("(min-width: 1280px)"),
     openViewer = useMediaViewer();
@@ -123,8 +121,11 @@ export function GalleryView({
     [card, cards.length, select],
   );
   const pick = useCallback(
-    (kind: string, index: number) => setPicker({ kind, index }),
-    [],
+    (kind: string, index: number) => {
+      const card = cardsFor(model.galleries, kind)[index];
+      if (card) setPicker({ kind, index, card });
+    },
+    [model.galleries],
   );
   useCardKeys(card !== null && active, close, move);
 
@@ -177,7 +178,7 @@ export function GalleryView({
     ) : null;
 
   return (
-    <div ref={gallery} className="@container/gallery space-y-4">
+    <div ref={gallery} className="@container/gallery space-y-3">
       <GalleryToolbar
         model={model}
         route={route}
@@ -228,7 +229,7 @@ export function GalleryView({
         {inspecting && wide && (
           <aside
             aria-label="Card inspector"
-            className="sticky top-[4.5rem] flex max-h-[calc(100dvh-5.5rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]"
+            className="sticky top-[4.5rem] flex max-h-[calc(100dvh-9.5rem)] min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]"
           >
             {inspector}
           </aside>
@@ -254,15 +255,7 @@ export function GalleryView({
         </Sheet>
       )}
       <CalloutPicker
-        selection={
-          picker
-            ? {
-                kind: picker.kind,
-                index: picker.index,
-                card: cardsFor(model.galleries, picker.kind)[picker.index],
-              }
-            : null
-        }
+        selection={picker}
         onClose={() => setPicker(null)}
         session={session}
         model={model}

@@ -22,6 +22,7 @@ import {
 } from "@/lib/callout";
 import { copyText, pretty } from "@/lib/format";
 import {
+  cardsFor,
   devicesFor,
   nodesFile,
   type ProjectModel,
@@ -82,7 +83,7 @@ function Picker({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [image, setImage] = useState<HTMLImageElement | null>(null);
-  const raw = devices[device]?.raw,
+  const raw = saved.raw || devices[device]?.raw,
     reference = `../${model.reference}/raw/`,
     url = asset(model.base, reference + raw),
     capture = useReferenceCapture(
@@ -128,10 +129,23 @@ function Picker({
     setBusy(true);
     setError("");
     try {
-      // Edit the file as it is now, so callouts saved elsewhere since the editor loaded survive.
+      // Merge changes to other devices and cards, while rejecting a stale target.
       const gallery = await request<Galleries>(
         asset(model.base, "../gallery.json"),
       );
+      const cards = gallery[kind] ? cardsFor(gallery, kind) : [];
+      const current = cards[index];
+      const matchesTarget = (candidate: Card) =>
+        candidate.feature === card.feature &&
+        devicesFor(candidate)[device]?.raw === devices[device]?.raw;
+      const ambiguous = cards.filter(matchesTarget).length > 1 &&
+        JSON.stringify(current) !== JSON.stringify(card);
+      const calloutsMatch = current && (clear
+        ? JSON.stringify(current.callouts || []) === JSON.stringify(card.callouts || [])
+        : JSON.stringify(savedCallout(current, device)) === JSON.stringify(saved));
+      if (!current || !matchesTarget(current) || ambiguous || !calloutsMatch) {
+        throw new Error('This card or callout changed. Close the picker and reopen it to edit the current card.');
+      }
       const savedGallery = JSON.stringify(gallery);
       placeCallout(
         gallery,
@@ -139,7 +153,7 @@ function Picker({
         index,
         clear ? null : value,
         device,
-        card.callouts,
+        current.callouts,
       );
       await session.saveGallery(gallery, savedGallery);
       toast.success(clear ? "Callouts removed" : "Callout saved");

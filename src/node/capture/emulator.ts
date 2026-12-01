@@ -17,7 +17,11 @@ const HELPERS = /^(.*\.safetycore|.*contactkeys.*|.*\.verifier)$/;
 
 export const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
+export class CapturePreflightError extends Error {}
+
 export class Emulator {
+  private resized = {size: false, density: false};
+  private demoActive = false;
   width = 0;
   height = 0;
   density = 0;
@@ -60,10 +64,20 @@ export class Emulator {
     this.setting(namespace, key, value);
   }
 
-  /** Prepare the emulator for a capture: a refused override, settings saved, demo mode allowed, helpers away. */
+  /** Refuse existing overrides before the tour takes ownership of the emulator. */
+  checkReady() {
+    if (!this.isEmulator()) throw new CapturePreflightError(`${this.serial} is not an emulator. Use a dedicated Android emulator for capture.`);
+    let display: string;
+    try { display = this.shell('wm', 'size') + this.shell('wm', 'density'); }
+    catch (error) {
+      throw new CapturePreflightError(`Could not check the display on ${this.serial}. Verify the emulator is running and retry.`, {cause: error});
+    }
+    if (/Override/.test(display))
+      throw new CapturePreflightError('The emulator still has a display override. Run `npx screenshot-studio reset` to clear it, or use another emulator.');
+  }
+
+  /** Save settings, allow demo mode and hide helpers during capture. */
   prepare(options: {offline: boolean; animations: boolean}) {
-    if (/Override/.test(this.try('wm', 'size') + this.try('wm', 'density')))
-      throw new Error('The emulator still has a display override from an interrupted run: npx screenshot-studio reset');
     this.originalNight = this.shell('cmd', 'uimode', 'night').match(/\b(auto|no|yes|custom)\b/)?.[1];
     this.originalNavigation = this.try('cmd', 'overlay', 'list').match(/\[x\]\s+(\S*navbar\.\S+)/)?.[1];
     if (options.offline) this.network = {wifi: this.setting('global', 'wifi_on'), data: this.setting('global', 'mobile_data')};
@@ -105,6 +119,7 @@ export class Emulator {
   }
 
   demo(command: string, extras: Record<string, string | number> = {}) {
+    if (command === 'enter' || command === 'exit') this.demoActive = command === 'enter';
     this.try('am', 'broadcast', '-a', DEMO, '--es', 'command', command, ...Object.entries(extras).flatMap(([key, value]) => ['--es', key, String(value)]));
   }
 
@@ -121,7 +136,9 @@ export class Emulator {
   async resize(width: number, height: number, density: number, settle = 2000) {
     this.demo('exit');
     this.shell('wm', 'size', `${width}x${height}`);
+    this.resized.size = true;
     this.shell('wm', 'density', density);
+    this.resized.density = true;
     Object.assign(this, {width, height, density});
     await sleep(settle);
     this.statusBar();
@@ -199,16 +216,16 @@ export class Emulator {
   }
 
   /** Put everything back, even after a failure; returns what could not be. */
-  restore(options: {pkg?: string; appLocale?: boolean; offline?: boolean; uninstall?: boolean}): string[] {
+  restore(options: {pkg?: string; uninstall?: boolean}): string[] {
     const failed: string[] = [];
     const step = (name: string, run: () => unknown) => { try { run(); } catch (error) { failed.push(`${name}: ${(error as Error).message}`); } };
     if (options.pkg) step('stop the app', () => this.shell('am', 'force-stop', options.pkg!));
     for (const [pkg, locale] of this.savedLocales) step('app language', () => this.appLocale(pkg, locale));
-    step('demo mode', () => this.demo('exit'));
+    if (this.demoActive) step('demo mode', () => this.demo('exit'));
     if (this.originalNight) step('night mode', () => this.shell('cmd', 'uimode', 'night', this.originalNight!));
     if (this.originalNavigation) step('navigation', () => this.shell('cmd', 'overlay', 'enable-exclusive', '--category', this.originalNavigation!));
-    step('display size', () => this.shell('wm', 'size', 'reset'));
-    step('display density', () => this.shell('wm', 'density', 'reset'));
+    if (this.resized.size) step('display size', () => this.shell('wm', 'size', 'reset'));
+    if (this.resized.density) step('display density', () => this.shell('wm', 'density', 'reset'));
     if (this.clockSet) step('clock', () => this.shell('cmd', 'alarm', 'set-time', Date.now()));
     for (const [where, value] of this.saved) {
       const [namespace, key] = where.split('/') as ['global' | 'system', string];

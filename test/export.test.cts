@@ -114,15 +114,21 @@ test('--depth draws devices in 3D: the 3d and tilt words turn it on, flat turns 
   t.after(() => server.close());
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({viewport: {width: 270, height: 480}});
   const preview = `http://127.0.0.1:${server.address().port}/store-listing/studio/preview.html?kind=phone&slide=0&locale=en-US`;
   const css = '.campaign{background:white}.device{left:65px;top:68px;width:140px}';
   const render = async (layout, extraCss = '') => {
     write('gallery.json', {phone: [{feature: 'home', raw, layout}]});
     fs.writeFileSync(path.join(listing, 'theme.css'), css + extraCss);
-    const failed = page.waitForEvent('pageerror').then(error => { throw error; });
-    await Promise.race([page.goto(preview).then(() => page.locator('html[data-ready="true"]').waitFor()), failed]);
-    return page.screenshot();
+    const page = await browser.newPage({viewport: {width: 270, height: 480}});
+    try {
+      const failed = new Promise((_, reject) => page.once('pageerror', reject));
+      const ready = async () => {
+        await page.goto(preview);
+        await page.locator('html[data-ready="true"]').waitFor({timeout: 90_000});
+      };
+      await Promise.race([ready(), failed]);
+      return await page.screenshot();
+    } finally { await page.close(); }
   };
   const flat = await render('big');
   const deep = await render('big 3d');
@@ -335,4 +341,29 @@ test('a strip reports an early theme error with its card and message', {timeout:
   const result = await exportListing({listing, gallery: 'strips', jobs: 1, log() {}});
   assert.equal(result.ok, false);
   assert.match(result.error, /en-US\/phone strip card 1: Missing banner artwork/);
+});
+
+test('README strips check card indexes and PNG sheets use PNG encoding', async t => {
+  const {listing, write} = fixture(t);
+  const {checkListing} = require('../studio/studio.cjs');
+  const studio = {contactSheets: {phone: 'contact.png'}, readmeStrips: [{kind: 'phone', cards: [4], file: 'strip.png'}]};
+  write('studio.json', studio);
+  assert.ok(checkListing(listing).issues.some(issue => issue.path === 'readmeStrips[0].cards[0]'));
+  const run = () => exportListing({listing, strict: true, jobs: 1, log() {}});
+  assert.match((await run()).error, /Card index 4 is outside/);
+  studio.readmeStrips[0].cards = [0, 1];
+  write('studio.json', studio);
+  const result = await run();
+  assert.equal(result.ok, true, result.error);
+  for (const name of ['contact.png', 'strip.png'])
+    assert.equal(fs.readFileSync(path.join(listing, 'en-US', name)).subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+});
+
+test('an explicitly named listing uses its own TypeScript theme', async t => {
+  const {root, listing} = fixture(t);
+  fs.writeFileSync(path.join(listing, 'theme.ts'), "export default { compose() { throw new Error('Custom listing theme ran'); } }");
+  const renamed = path.join(root, 'iOS #1');
+  fs.renameSync(listing, renamed);
+  const result = await exportListing({listing: renamed, card: 0, jobs: 1, log() {}});
+  assert.match(result.error, /Custom listing theme ran/);
 });

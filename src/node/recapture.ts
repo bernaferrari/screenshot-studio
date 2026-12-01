@@ -29,7 +29,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {Emulator} from './capture/emulator';
+import {CapturePreflightError, Emulator} from './capture/emulator';
 import {Simulator} from './capture/simulator';
 import {runTour} from './capture/tour';
 import {spawn, spawnSync} from 'node:child_process';
@@ -212,7 +212,11 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
         if (ios) for (const sim of sims) await bootSimulator(sim, log);
         else await bootEmulator(serial, capture.avd, log);
       }
-      if (!ios && !options.dryRun) { const problem = missingEmulator(serial); if (problem) throw new Error(problem); }
+      if (!ios && !options.dryRun) {
+        const problem = missingEmulator(serial);
+        if (problem) throw new Error(problem);
+        new Emulator(serial).checkReady();
+      }
       // Android installs once on the emulator; iOS apps go to each simulator as the tour opens it.
       const apps: string[] = [];
       for (const {apk, app, package: id} of capture.install || []) {
@@ -234,7 +238,7 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
           for (let attempt = 1; ; attempt++) {
             try { await runTour(tour, {listing, locale, profiles: runProfiles, serial, simulator, install: apps, options: tourOptions, log}); break; }
             catch (error) {
-              if (attempt === attempts) throw error;
+              if (attempt === attempts || error instanceof CapturePreflightError) throw error;
               log(`Capture failed (${(error as Error).message.split('\n')[0]}); reset the ${ios ? 'simulators' : 'emulator'} and try again (${attempt + 1}/${attempts})`);
               if (ios) for (const sim of sims) { const found = findSimulator(sim); new Simulator(found.udid, found.name).reset(); }
               else new Emulator(serial).reset();

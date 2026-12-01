@@ -7,6 +7,7 @@ import {
   Maximize2,
   X,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { IconButton, Kbd } from "@/components/common";
 import { reportNotes } from "@/lib/report";
 import { position, pretty } from "@/lib/format";
@@ -87,16 +88,26 @@ export function Inspector({
           </p>
         </div>
         <div className="flex shrink-0 items-center">
-          <IconButton label="Open in viewer" onClick={onView}>
+          {/* A title, not a tooltip: focus comes back here when the viewer closes, and Esc must still close the inspector. */}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Open in viewer"
+            title="Open in viewer"
+            onClick={onView}
+          >
             <Maximize2 />
-          </IconButton>
+          </Button>
           {devicesFor(card).length > 0 && (
-            <IconButton
-              label={card.callouts?.length ? "Edit callout" : "Pick callout"}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={card.callouts?.length ? "Edit callout" : "Pick callout"}
+              title={card.callouts?.length ? "Edit callout" : "Pick callout"}
               onClick={onPicker}
             >
               <Crop />
-            </IconButton>
+            </Button>
           )}
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <IconButton

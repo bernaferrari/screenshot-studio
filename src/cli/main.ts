@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {chooseListing} from '../node/project';
+import {withListing} from '../node/project';
 
 import {HELP, helpText, usage} from './commands';
 
@@ -118,9 +118,8 @@ export async function main(argv: string[]): Promise<number> {
     // they say from where it runs.
     if (target) {
       if (!HELP[name].listing) throw new Error(`${name} doesn't work on an existing app, so it takes no --listing.\n${usage(name)}`);
-      chooseListing(target);
     }
-    return await command.run(rest);
+    return await withListing(target, () => command.run(rest));
   }
   catch (error) { console.error((error as Error).message); return 1; }
 }

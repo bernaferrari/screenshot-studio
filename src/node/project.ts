@@ -1,5 +1,6 @@
 /** Finding and reading an app's store-listing folder: the one place every command loads it from. */
 import fs from 'node:fs';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import type {Copy, Galleries, Profiles, StudioConfig} from '../core/types';
@@ -80,7 +81,7 @@ export const STUDIO_DIR = __dirname;
  * The store-listing folder for a command: an explicit path (an app folder or its store-listing), else the nearest
  * store-listing/ at or above the working directory.
  */
-export function findListing(explicit: string | undefined = chosen, from = process.cwd()): string | null {
+export function findListing(explicit: string | undefined = selectedListing.getStore(), from = process.cwd()): string | null {
   const resolve = (dir: string) => {
     if (fs.existsSync(path.join(dir, 'studio.json'))) return dir;
     if (fs.existsSync(path.join(dir, 'store-listing', 'studio.json'))) return path.join(dir, 'store-listing');
@@ -95,15 +96,15 @@ export function findListing(explicit: string | undefined = chosen, from = proces
 }
 
 /** The app the command line chose with --listing; every lookup without its own path finds it. */
-let chosen: string | undefined;
-/** Choose the app (or its store-listing folder) the rest of this process works on. */
-export function chooseListing(target: string): void {
-  if (!findListing(target)) throw new Error(`No store-listing/studio.json in ${path.resolve(target)}. Point --listing at an app set up with \`npx screenshot-studio init\`.`);
-  chosen = path.resolve(target);
+const selectedListing = new AsyncLocalStorage<string | undefined>();
+/** Set the listing for a single command and its asynchronous work. */
+export function withListing<T>(target: string | undefined, run: () => T): T {
+  if (target && !findListing(target)) throw new Error(`No store-listing/studio.json in ${path.resolve(target)}. Point --listing at an app set up with \`npx screenshot-studio init\`.`);
+  return selectedListing.run(target && path.resolve(target), run);
 }
 
 /** findListing, or an error that says how to get one. */
-export function requireListing(explicit: string | undefined = chosen): string {
+export function requireListing(explicit: string | undefined = selectedListing.getStore()): string {
   const found = findListing(explicit);
   if (found) return found;
   throw new Error(explicit

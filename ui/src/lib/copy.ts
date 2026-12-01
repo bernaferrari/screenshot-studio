@@ -22,19 +22,16 @@ export function cardFields(
   reference: Copy,
   translating: boolean,
 ): [string, string][] {
-  if (keys.length)
-    return keys.flatMap((key) =>
-      writtenFields(reference, key, translating).map(
-        (field): [string, string] => [key, field],
-      ),
-    );
-  if (translating) return [];
-  const key =
+  const starterKey =
     card.sharedCopy === false ? `${kind}/${card.feature}` : card.feature;
-  return [
-    [key, "title"],
-    [key, "body"],
-  ];
+  const entries = keys.length ? keys : translating ? [] : [starterKey];
+  return entries.flatMap((key) => {
+    const fields = writtenFields(reference, key, translating);
+    if (!translating && (!keys.length || (!card.identity && key === entries[0]))) {
+      for (const field of ["title", "body"]) if (!fields.includes(field)) fields.push(field);
+    }
+    return fields.map((field): [string, string] => [key, field]);
+  });
 }
 
 export interface CopyRow {

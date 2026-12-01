@@ -42,23 +42,81 @@ export function CopyField({
   const id = fieldId(locale, copyKey, field),
     empty = !value.trim(),
     translating = locale !== reference;
+  const textarea = (className?: string) => (
+    <Textarea
+      id={id}
+      ref={textareaRef}
+      aria-label={`${locale} ${copyKey} ${field}`}
+      aria-describedby={`${id}-status`}
+      dir="auto"
+      lang={locale}
+      value={value}
+      placeholder={
+        translating
+          ? "Translate the reference…"
+          : `Write ${fieldName(field).toLowerCase()}…`
+      }
+      rows={field === "body" ? 3 : Math.max(2, value.split("\n").length)}
+      className={cn(
+        "resize-y text-base md:text-sm",
+        empty && "border-amber-500/30 bg-amber-500/5",
+        className,
+      )}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+  const header = (
+    <div className="flex items-center justify-between gap-3">
+      <Label htmlFor={id} className={stacked ? "text-[13px]" : undefined}>
+        {fieldName(field)}
+      </Label>
+      {empty ? (
+        <Status id={`${id}-status`} tone="warning">
+          {translating ? "Uses reference" : "Empty reference field"}
+        </Status>
+      ) : (
+        <span
+          id={`${id}-status`}
+          className="text-[11px] text-muted-foreground tabular-nums"
+        >
+          {Array.from(value).length} characters
+        </span>
+      )}
+    </div>
+  );
+  // In a narrow panel a translation is one box: the reference on top, the field below it.
+  if (stacked && translating)
+    return (
+      <div className="copy-field space-y-2">
+        {header}
+        <div
+          className={cn(
+            "overflow-hidden rounded-lg border bg-background shadow-xs transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
+            empty && "border-amber-500/40",
+          )}
+        >
+          <div className="copy-reference border-b border-dashed bg-muted/40 px-3 py-2.5">
+            <p className="mb-1 text-[11px] font-medium text-muted-foreground">
+              {language(reference)}
+            </p>
+            <p
+              className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted-foreground"
+              lang={reference}
+            >
+              {referenceText || <span className="italic">Empty</span>}
+            </p>
+          </div>
+          {textarea(
+            "rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent",
+          )}
+        </div>
+      </div>
+    );
   return (
     <div className="copy-field @container/field space-y-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={id}>{fieldName(field)}</Label>
-        {empty ? (
-          <Status id={`${id}-status`} tone="warning">
-            {translating ? "Uses reference" : "Empty reference field"}
-          </Status>
-        ) : (
-          <span
-            id={`${id}-status`}
-            className="text-xs text-muted-foreground tabular-nums"
-          >
-            {Array.from(value).length} characters
-          </span>
-        )}
-      </div>
+      {header}
       <div
         className={cn(
           "grid min-w-0 gap-3",
@@ -86,28 +144,7 @@ export function CopyField({
               {language(locale)}
             </p>
           )}
-          <Textarea
-            id={id}
-            ref={textareaRef}
-            aria-label={`${locale} ${copyKey} ${field}`}
-            aria-describedby={`${id}-status`}
-            dir="auto"
-            lang={locale}
-            value={value}
-            placeholder={
-              translating
-                ? "Translate the reference…"
-                : `Write ${fieldName(field).toLowerCase()}…`
-            }
-            rows={field === "body" ? 3 : Math.max(2, value.split("\n").length)}
-            className={cn(
-              "resize-y text-base md:text-sm",
-              empty && "border-amber-500/30 bg-amber-500/5",
-            )}
-            onFocus={onFocus}
-            onBlur={onBlur}
-            onChange={(e) => onChange(e.target.value)}
-          />
+          {textarea()}
         </div>
       </div>
     </div>

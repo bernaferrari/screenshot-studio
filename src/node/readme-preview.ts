@@ -3,7 +3,7 @@
  *   npx screenshot-studio readme [--repo .] [--out /tmp/readme.png] [--width 1012]
  * Uses GitHub's Markdown API through the gh CLI (so HTML and tables render exactly as on github.com) and
  * GitHub's light stylesheet. Relative image paths load from the working tree, so unpushed images show too.
- * The repository defaults to the git root around the store listing. Exits 1 when a local image is missing.
+ * The repository defaults to the Git root around the store listing or working directory. Exits 1 when a local image is missing.
  * previewReadme() does the same from code.
  */
 import fs from 'node:fs';
@@ -31,15 +31,13 @@ export interface ReadmePreviewResult {
   missingImages: string[];
 }
 
-/** The git root containing the store listing, else the folder two up from this studio copy. */
+/** The Git root of the selected app or current directory, with a fallback for projects outside Git. */
 function defaultRepo(): string {
   const listing = findListing();
-  if (listing) {
-    try {
-      return execFileSync('git', ['-C', listing, 'rev-parse', '--show-toplevel'], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim();
-    } catch { /* not in a git repository */ }
-  }
-  return path.resolve(__dirname, '..', '..');
+  const folder = listing ? path.dirname(listing) : process.cwd();
+  try {
+    return execFileSync('git', ['-C', folder, 'rev-parse', '--show-toplevel'], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}).trim();
+  } catch { return folder; }
 }
 
 /** README.md as GitHub renders it (HTML), through `gh api /markdown`. */

@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChartNoAxesColumn } from "lucide-react";
 import { Button } from "./ui/button";
+import { SidebarTrigger } from "./ui/sidebar";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -8,7 +9,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ProjectAvatar } from "./common";
 import type { ProjectActions } from "./projects/project-dialogs";
 import { ProjectMenu } from "./projects/project-menu";
 import { ago, copyText, plural } from "@/lib/format";
@@ -20,30 +20,31 @@ import type { StudioProject } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 function LiveIndicator({ state }: { state: LiveState }) {
+  // Following the files is the normal state; say so only to screen readers.
+  if (state === "live")
+    return (
+      <span className="live-indicator sr-only" data-state={state} role="status">
+        Live: previews update as soon as the project's files change.
+      </span>
+    );
   const [label, hint, dot] =
-    state === "live"
+    state === "connecting"
       ? [
-          "Live",
-          "Previews update as soon as the project's files change.",
-          "bg-emerald-500",
+          "Reconnecting",
+          "Reconnecting to the studio to follow file changes.",
+          "bg-amber-500 animate-pulse",
         ]
-      : state === "connecting"
-        ? [
-            "Connecting",
-            "Reconnecting to the studio to follow file changes.",
-            "bg-amber-500 animate-pulse",
-          ]
-        : [
-            "Not live",
-            "File changes aren't followed. Reload the page to see them.",
-            "bg-muted-foreground/50",
-          ];
+      : [
+          "Not following files",
+          "File changes aren't followed. Reload the page to see them.",
+          "bg-muted-foreground/50",
+        ];
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
-            className="live-indicator inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground"
+            className="live-indicator mr-1 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             data-state={state}
             tabIndex={0}
           />
@@ -112,35 +113,26 @@ export function ProjectHeader({
     issues = counts.errors + counts.warnings;
   const reviewURL = `${route.base}?view=review`;
   return (
-    <header className="grid items-center gap-x-4 gap-y-2 border-b @min-[48rem]/workbench:grid-cols-[minmax(0,1fr)_auto_auto]">
-      <div className="flex min-w-0 items-center gap-3">
-        <ProjectAvatar
-          project={{ name, icon: summary?.icon }}
-          className="size-9 rounded-lg text-sm"
-        />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold tracking-tight">
-            {name}
-          </h1>
+    <header className="sticky top-0 z-20 -mx-4 border-b bg-background/95 px-4 backdrop-blur-sm md:-mx-6 md:px-6">
+      <div className="flex h-14 items-center gap-3">
+        <SidebarTrigger className="-ml-1" />
+        <h1 className="sr-only">{name}</h1>
+        <div className="min-w-0">{children}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <LiveIndicator state={live} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Project details"
+            title="Project details"
+            aria-controls={detailId}
+            aria-expanded={details}
+            onClick={() => setDetails(!details)}
+          >
+            <ChartNoAxesColumn />
+          </Button>
+          {summary && <ProjectMenu project={summary} actions={actions} />}
         </div>
-      </div>
-      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @min-[48rem]/workbench:col-start-3">
-        <LiveIndicator state={live} />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Project details"
-          title="Project details"
-          aria-controls={detailId}
-          aria-expanded={details}
-          onClick={() => setDetails(!details)}
-        >
-          <ChartNoAxesColumn />
-        </Button>
-        {summary && <ProjectMenu project={summary} actions={actions} />}
-      </div>
-      <div className="col-span-2 @min-[48rem]/workbench:col-span-1 @min-[48rem]/workbench:col-start-2 @min-[48rem]/workbench:row-start-1">
-        {children}
       </div>
       <div
         id={detailId}

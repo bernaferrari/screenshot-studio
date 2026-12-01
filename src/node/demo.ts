@@ -52,6 +52,7 @@ export async function run(argv: string[]): Promise<number> {
   console.log(`\nThe cards are in ${where}/<language>/phone/. Try another look: npx screenshot-studio demo --theme paper${depth ? '' : ', or real 3D phones: --3d'}`);
   if (values['no-open']) return 0;
   console.log('Opening the editor (Ctrl-C to stop)…');
-  process.chdir(folder);
-  return (await import('./server')).run(['--open']);
+  const {withListing} = await import('./project');
+  const {run} = await import('./server');
+  return withListing(listing, () => run(['--open']));
 }

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   FileWarning,
   Info,
   Loader2,
@@ -64,8 +65,11 @@ export function ReviewView({
       (issue) => filter === "all" || issue.level === filter,
     ),
     groups = new Map<string, ReviewIssue[]>();
-  for (const issue of issues)
-    groups.set(issue.file, [...(groups.get(issue.file) || []), issue]);
+  // Issues with the same fix are one task: "capture this language" for 40 files reads as one group, not 40 boxes.
+  for (const issue of issues) {
+    const key = `${issue.level}|${issue.fix || issue.message}`;
+    groups.set(key, [...(groups.get(key) || []), issue]);
+  }
   const { counted } = review.check,
     last = review.lastExport;
 
@@ -177,29 +181,14 @@ export function ReviewView({
           }
         />
       ) : (
-        <div className="space-y-4">
-          {[...groups].map(([file, list]) => (
-            <Card
-              key={file || "export"}
-              className="gap-0 overflow-hidden py-0 shadow-none"
-            >
-              <h2 className="flex items-center justify-between gap-3 border-b bg-muted/40 px-4 py-2.5 text-xs">
-                <code className="truncate font-medium">{file || "Export"}</code>
-                <span className="shrink-0 text-muted-foreground">
-                  {plural(list.length, "issue")}
-                </span>
-              </h2>
-              <ul className="divide-y">
-                {list.map((issue) => (
-                  <IssueRow
-                    key={issue.id}
-                    issue={issue}
-                    model={model}
-                    route={route}
-                  />
-                ))}
-              </ul>
-            </Card>
+        <div className="space-y-3">
+          {[...groups].map(([key, list]) => (
+            <IssueGroup
+              key={key}
+              list={list}
+              model={model}
+              route={route}
+            />
           ))}
         </div>
       )}
@@ -207,52 +196,163 @@ export function ReviewView({
   );
 }
 
+const PREVIEW = 4;
+
+/** Text with `code` spans, as checks write commands and file names. */
+function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(`[^`]+`)/).map((part, i) =>
+        part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
+          <code
+            key={i}
+            className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"
+          >
+            {part.slice(1, -1)}
+          </code>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+/** Issues that share a fix: the fix once, then each file it concerns. */
+function IssueGroup({
+  list,
+  model,
+  route,
+}: {
+  list: ReviewIssue[];
+  model: ProjectModel;
+  route: Route;
+}) {
+  const [open, setOpen] = useState(false),
+    first = list[0],
+    level = levels[first.level],
+    Icon = level.icon,
+    shared = list.length > 1 && !!first.fix,
+    shown = open ? list : list.slice(0, PREVIEW);
+  return (
+    <Card className="gap-0 overflow-hidden py-0 shadow-none">
+      {shared && (
+        <h2 className="flex items-start gap-3 border-b px-4 py-3">
+          <Icon
+            className={cn("mt-0.5 size-4 shrink-0", level.color)}
+            aria-label={level.label}
+          />
+          <span className="min-w-0 flex-1 text-sm leading-snug font-medium">
+            <Rich text={first.fix!} />
+          </span>
+          <Badge
+            variant="secondary"
+            className="shrink-0 rounded-md tabular-nums"
+          >
+            {list.length}
+          </Badge>
+        </h2>
+      )}
+      <ul className="divide-y">
+        {shown.map((issue) => (
+          <IssueRow
+            key={issue.id}
+            issue={issue}
+            model={model}
+            route={route}
+            compact={shared}
+          />
+        ))}
+      </ul>
+      {list.length > PREVIEW && (
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          className="flex w-full items-center justify-center gap-1.5 border-t bg-muted/30 py-2 text-xs font-medium text-muted-foreground outline-none hover:bg-muted/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+        >
+          {open ? "Show fewer" : `Show ${list.length - PREVIEW} more`}
+          <ChevronDown
+            className={cn("size-3.5 transition-transform", open && "rotate-180")}
+          />
+        </button>
+      )}
+    </Card>
+  );
+}
+
 function IssueRow({
   issue,
   model,
   route,
+  compact,
 }: {
   issue: ReviewIssue;
   model: ProjectModel;
   route: Route;
+  /** In a group whose header already says the fix and level. */
+  compact: boolean;
 }) {
   const level = levels[issue.level],
     Icon = level.icon,
     copyFile = issue.file.match(/^([^/]+)\/copy\.json$/)?.[1];
   return (
     <li
-      className="review-issue flex items-start gap-3 p-4"
+      className={cn(
+        "review-issue flex items-center gap-3",
+        compact ? "py-2 pr-3 pl-11" : "items-start p-4",
+      )}
       data-level={issue.level}
     >
-      <Icon
-        className={cn("mt-0.5 size-4 shrink-0", level.color)}
-        aria-label={level.label}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-sm leading-snug font-medium">{issue.message}</p>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      {!compact && (
+        <Icon
+          className={cn("mt-0.5 size-4 shrink-0", level.color)}
+          aria-label={level.label}
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1 space-y-1">
+          <p
+            className={cn(
+              "leading-snug",
+              compact ? "text-[13px]" : "text-sm font-medium",
+            )}
+          >
+            <Rich text={issue.message} />
+          </p>
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            {issue.file && <code className="font-mono text-[11px]">{issue.file}</code>}
             {issue.path && (
-              <code className="rounded bg-muted px-1 py-0.5">{issue.path}</code>
+              <code className="rounded bg-muted px-1 py-0.5 text-[11px]">{issue.path}</code>
             )}
             {issue.card && (
-              <span>
-                {model.profiles[issue.card.kind]?.label ||
-                  pretty(issue.card.kind)}{" "}
-                card {position(issue.card.index)} · {pretty(issue.card.feature)}
-              </span>
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  {model.profiles[issue.card.kind]?.label ||
+                    pretty(issue.card.kind)}{" "}
+                  {position(issue.card.index)} · {pretty(issue.card.feature)}
+                </span>
+              </>
             )}
-            {issue.locale && <span>{language(issue.locale)}</span>}
+            {issue.locale && (
+              <>
+                <span aria-hidden>·</span>
+                <span>{language(issue.locale)}</span>
+              </>
+            )}
+            <span aria-hidden>·</span>
             <span>{issue.source === "export" ? "Last export" : "Check"}</span>
           </p>
-          {issue.fix && (
-            <p className="flex gap-1.5 text-xs leading-relaxed text-foreground/80">
+          {issue.fix && !compact && (
+            <p className="flex gap-1.5 pt-0.5 text-xs leading-relaxed text-foreground/80">
               <ArrowRight className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
-              <span>{issue.fix}</span>
+              <span>
+                <Rich text={issue.fix} />
+              </span>
             </p>
           )}
         </div>
-        <div className="flex shrink-0 gap-2 sm:ml-auto">
+        <div className="flex shrink-0 gap-1 sm:ml-auto">
           {copyFile && model.locales.includes(copyFile) && !issue.card && (
             <Button
               variant="ghost"
@@ -265,7 +365,7 @@ function IssueRow({
           )}
           {issue.card && model.galleries[issue.card.kind] && (
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               aria-label={`Open card ${pretty(issue.card.feature)}`}
               onClick={() =>

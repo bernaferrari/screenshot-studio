@@ -10,7 +10,7 @@
  * --json prints the result as JSON (for agents and tools); exportListing() returns the same result.
  */
 import fs from 'node:fs';
-import {outputProblems} from './outputs';
+import {outputProblems, sheetFormat} from './outputs';
 import os from 'node:os';
 import {saveReport} from './export-report';
 import {imageDigest, recordOutputs} from './export-ownership';
@@ -22,7 +22,7 @@ import {checkListing} from './check';
 import {loadListing, oldNames, readJson, requireListing, type ListingFiles} from './project';
 import {serve} from './server';
 import {launchBrowser} from './playwright';
-import {listingProblems, storeFor} from '../core/stores';
+import {listingProblems, listingText, storeFor} from '../core/stores';
 import {count} from '../core/layout';
 
 export interface ExportOptions {
@@ -244,23 +244,34 @@ async function rgba(page: Page, png: Buffer): Promise<Buffer> {
 function renderQueue(jobs: number, browser: Browser) {
   const browsers: Promise<Browser>[] = [Promise.resolve(browser)];
   const idle = [...Array(jobs).keys()].reverse();
-  const starts: ((slot: number) => void)[] = [];
+  const starts: (((slot: number) => void) | undefined)[] = [];
   const running = new Set<Promise<void>>();
   let next = 0, taken = 0, stopped = false;
   const pump = () => {
-    while (!stopped && idle.length && next < starts.length && next < taken + jobs * 2) starts[next++](idle.pop()!);
+    while (!stopped && idle.length && next < starts.length && next < taken + jobs * 2) {
+      const start = starts[next];
+      starts[next++] = undefined;
+      start?.(idle.pop()!);
+    }
   };
   return {
     add<T>(task: (browser: Browser) => Promise<T>): () => Promise<T> {
       const index = starts.length;
-      const result = new Promise<T>((resolve, reject) => starts.push(slot => {
+      let result: Promise<T> | undefined = new Promise<T>((resolve, reject) => starts.push(slot => {
         browsers[slot] ??= launchBrowser();
         const run = browsers[slot].then(task).then(resolve, reject).finally(() => { running.delete(run); idle.push(slot); pump(); });
         running.add(run);
       }));
       result.catch(() => {}); // A failure surfaces when its card is taken, not before.
       pump();
-      return () => { taken = Math.max(taken, index); pump(); return result; };
+      return () => {
+        if (!result) throw new Error('The rendered image has already been consumed.');
+        const pending = result;
+        result = undefined;
+        taken = Math.max(taken, index);
+        pump();
+        return pending;
+      };
     },
     /** Start nothing more, close the browsers (so cards still rendering stop too) and wait for them. */
     async close() {
@@ -389,10 +400,10 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
     }
     const problems = outputProblems({...files, locales: options.locales?.length ? options.locales : files.locales});
     if (problems.length) throw new Error(problems.map(p => `${p.file}: ${p.message}`).join('\n'));
-    server = await serve(files.repo);
+    server = await serve(files.repo, 0, {listingRoot: listing});
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
-    const base = `http://127.0.0.1:${port}/${path.relative(files.repo, listing).split(path.sep).join('/')}`;
+    const base = `http://127.0.0.1:${port}/${path.relative(files.repo, listing).split(path.sep).map(encodeURIComponent).join('/')}`;
     browser = await launchBrowser();
     queue = renderQueue(Math.max(1, Math.floor(options.jobs || defaultJobs())), browser);
     const run: Run = {...files, options: {...options, card}, browser, base, queue, gallery, cards, tallies, staged, textFiles: [], log, warn};
@@ -602,6 +613,9 @@ function checkSeams(run: Run, locale: string, kind: string, edges: Edges[]) {
 
 // Wait until a sheet's images are decoded, as preview.html does for a card. While other cards render, a screenshot
 // taken before then can fail ("Unable to capture screenshot").
+const imageOptions = (file: string, quality: number) =>
+  sheetFormat(file) === 'png' ? {type: 'png' as const} : {type: 'jpeg' as const, quality};
+
 const decoded = (sheet: Page) => sheet.evaluate(() => Promise.all([...document.images].map(image => image.decode())));
 
 /** Contact sheet: the set edge to edge, so seams can be checked at a glance. */
@@ -613,7 +627,7 @@ async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, h
   await decoded(sheet);
   const sheetName = (run.config.contactSheets || {})[kind] || `contact-${kind}.jpg`;
   fs.mkdirSync(path.dirname(path.join(dir, sheetName)), {recursive: true});
-  const bytes = await sheet.screenshot({path: path.join(dir, sheetName), type: 'jpeg', quality: 90});
+  const bytes = await sheet.screenshot({path: path.join(dir, sheetName), ...imageOptions(sheetName, 90)});
   written.set(path.join(dir, sheetName), imageDigest(bytes));
   await sheet.close();
 }
@@ -629,7 +643,7 @@ async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: re
   await sheet.waitForLoadState('load');
   await decoded(sheet);
   fs.mkdirSync(path.dirname(path.join(dir, strip.file)), {recursive: true});
-  const bytes = await sheet.screenshot({path: path.join(dir, strip.file), type: 'jpeg', quality: run.config.jpegQuality || 92});
+  const bytes = await sheet.screenshot({path: path.join(dir, strip.file), ...imageOptions(strip.file, run.config.jpegQuality || 92)});
   written.set(path.join(dir, strip.file), imageDigest(bytes));
   await sheet.close();
   run.log(`${locale}/${strip.file}  (strip of ${strip.kind} ${strip.cards.map(i => i + 1).join(', ')})`);
@@ -638,8 +652,7 @@ async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: re
 /** Check <locale>/listing.json against the store's limits, and write it as fastlane text when asked. */
 function writeListingText(run: Run, locale: string) {
   const store = storeFor(run.config, run.profiles);
-  const json = readJson<Listing | null>(path.join(run.listing, locale, 'listing.json'), null);
-  const words = json && {...json, title: json.title ?? json.appName};
+  const words = readJson<Listing | null>(path.join(run.listing, locale, 'listing.json'), null);
   for (const problem of words ? listingProblems(words, store) : []) run.warn(`${locale}/listing.json ${problem.message}`);
   if (!run.options.fastlane || !words) return;
   const dir = laneDir(run, locale);
@@ -648,8 +661,8 @@ function writeListingText(run: Run, locale: string) {
     ? [['title', 'name'], ['subtitle', 'subtitle'], ['promotionalText', 'promotional_text'], ['keywords', 'keywords'], ['description', 'description'], ['whatsNew', 'release_notes']]
     : [['title', 'title'], ['shortDescription', 'short_description'], ['fullDescription', 'full_description']];
   for (const [field, name] of fields) {
-    const value = field === 'description' ? (words.description ?? words.fullDescription) : words[field];
-    if (typeof value === 'string') run.textFiles.push({file: path.join(dir, `${name}.txt`), value: `${value.trimEnd()}\n`});
+    const value = listingText(words, store, field);
+    if (value !== undefined) run.textFiles.push({file: path.join(dir, `${name}.txt`), value: `${value.trimEnd()}\n`});
   }
 }
 
@@ -661,7 +674,10 @@ function commitFastlane(staged: Run['staged']) {
     const key = `${destination}\0${prefix}`;
     if (!cleared.has(key)) {
       cleared.add(key);
-      for (const f of fs.readdirSync(destination)) if (IMAGES.test(f) && (!prefix || f.startsWith(prefix))) fs.rmSync(path.join(destination, f));
+      for (const file of fs.readdirSync(destination)) {
+        const owned = prefix ? file.startsWith(prefix) && /^[1-9]\d*\.png$/.test(file.slice(prefix.length)) : IMAGES.test(file);
+        if (owned) fs.rmSync(path.join(destination, file));
+      }
     }
     for (const f of fs.readdirSync(shots)) fs.copyFileSync(path.join(shots, f), path.join(destination, f));
   }

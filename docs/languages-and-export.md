@@ -72,6 +72,8 @@ A run of real store cards joined edge to edge, the way the store carousel shows 
 "readmeStrips": [{"file": "readme/strip-1.jpg", "kind": "phone", "cards": [0, 1, 2, 3], "height": 1200}]
 ```
 
+Strip indexes start at zero and must exist in the named gallery. Use .png, .jpg or .jpeg for strips and contact sheets.
+
 Each card renders with `html[data-strip]` set to `first`, `middle`, `last` or `only`, so a theme can hide art at the strip's outer edges. Render them alone with `--kind strips`.
 
 ## fastlane and F-Droid

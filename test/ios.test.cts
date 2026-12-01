@@ -59,7 +59,7 @@ test('an iOS recapture runs the tour on each capture profile\'s simulator', asyn
 });
 
 test('iOS export --fastlane writes App Store metadata and prefixed screenshots without galleries overwriting each other', async t => {
-  const {exportListing} = require('../studio/studio.cjs');
+  const {checkListing, exportListing} = require('../studio/studio.cjs');
   const root = temp(t), shots = path.join(root, 'shots'), app = path.join(root, 'app');
   fs.mkdirSync(shots); fs.mkdirSync(app);
   // Real PNGs from the demo fixture resized via canvas-free valid 1x1? Use the demo captures or Playwright-created PNGs:
@@ -67,7 +67,7 @@ test('iOS export --fastlane writes App Store metadata and prefixed screenshots w
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    for (const [name, w, h] of [['01-home.png', 1320, 2868], ['02-ipad.png', 2064, 2752]]) {
+    for (const [name, w, h] of [['01-home.png', 1320, 2868], ['02-ipad.png', 2064, 2752], ['03-landscape.png', 2752, 2064]]) {
       const b64 = await page.evaluate(({w, h}) => {
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         const ctx = c.getContext('2d'); ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 0, w, h);
@@ -84,13 +84,14 @@ test('iOS export --fastlane writes App Store metadata and prefixed screenshots w
     $schema: '../studio/schemas/copy.schema.json',
     home: {title: 'Track *everything*', body: 'Clear updates.'},
     ipad: {title: 'Built for *iPad*', body: 'Room to breathe.'},
+    landscape: {title: 'Wide view'},
   }, null, 2));
   fs.writeFileSync(path.join(listing, 'en-US/listing.json'), JSON.stringify({
     title: 'Demo',
     subtitle: 'Track things easily',
     promotionalText: 'Now on iOS',
     keywords: 'demo,tracker',
-    description: 'Full App Store description.',
+    fullDescription: 'Full App Store description.',
     whatsNew: 'Initial release.',
   }, null, 2));
 
@@ -104,6 +105,16 @@ test('iOS export --fastlane writes App Store metadata and prefixed screenshots w
   assert.equal(fs.readFileSync(path.join(metaDir, 'description.txt'), 'utf8'), 'Full App Store description.\n');
   assert.equal(fs.readFileSync(path.join(metaDir, 'release_notes.txt'), 'utf8'), 'Initial release.\n');
 
-  const shotFiles = fs.readdirSync(path.join(app, 'fastlane/screenshots/en-US')).sort();
-  assert.deepEqual(shotFiles, ['ipad-1.png', 'iphone-1.png', 'iphone63-1.png']);
+  const shotsDir = path.join(app, 'fastlane/screenshots/en-US');
+  const expected = ['ipad-1.png', 'ipad-landscape-1.png', 'iphone-1.png', 'iphone63-1.png'];
+  assert.deepEqual(fs.readdirSync(shotsDir).sort(), expected);
+  const refreshed = await exportListing({listing, gallery: 'ipad', fastlane: true, log() {}});
+  assert.equal(refreshed.ok, true, refreshed.error);
+  assert.deepEqual(fs.readdirSync(shotsDir).sort(), expected);
+  fs.writeFileSync(path.join(listing, 'en-US/listing.json'), JSON.stringify({fullDescription: 'x'.repeat(4001)}));
+  assert.ok(checkListing(listing).issues.some(issue => /description has 4001 characters/.test(issue.message)));
+  const strict = await exportListing({listing, gallery: 'ipad', strict: true, fastlane: true, log() {}});
+  assert.equal(strict.ok, false);
+  assert.ok(strict.warnings.some(warning => /description has 4001 characters/.test(warning)));
+  assert.equal(fs.readFileSync(path.join(metaDir, 'description.txt'), 'utf8'), 'Full App Store description.\n');
 });

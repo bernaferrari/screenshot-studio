@@ -14,7 +14,7 @@ import { cardsFor, type ProjectModel } from "@/lib/project";
 import type { Source } from "@/lib/route";
 import type { Listing } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { storeFor } from "../../../../src/core/stores";
+import { listingText, storeFor } from "../../../../src/core/stores";
 import { CardFrame } from "./card-frame";
 
 /**
@@ -61,10 +61,14 @@ export function StorePreview({
     device = profile.frame === "tablet" ? "tablet" : "phone",
     size = STORE_THUMBNAIL[device],
     listing = useStoreText(model, locale, storeTextRevision),
-    name = listing?.title || listing?.appName || model.config.app || "Your app",
-    description = ios
-      ? listing?.description || listing?.shortDescription
-      : listing?.shortDescription;
+    name =
+      (listing && listingText(listing, storeName, "title")) ||
+      model.config.app ||
+      "Your app",
+    description = listing && (
+      listingText(listing, storeName, ios ? "description" : "shortDescription") ||
+      listing.shortDescription
+    );
   if (
     profile.defaultLocaleOnly ||
     profile.frame === "none" ||

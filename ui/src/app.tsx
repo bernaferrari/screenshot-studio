@@ -46,7 +46,6 @@ import { language } from "@/lib/format";
 import {
   editorURL,
   projectURL,
-  sectionOf,
   useRoute,
   type Route,
 } from "@/lib/route";
@@ -61,18 +60,21 @@ const sectionNames = {
 };
 
 function Crumbs({ route }: { route: Route }) {
-  const project = route.project,
-    section = route.editor ? sectionNames[sectionOf(route.view)] : null;
+  const project = route.project;
+  const showProject = project && !route.editor;
+  const showCopy = route.editor && route.view === "copy" && project;
   return (
-    <Breadcrumb className="min-w-0">
+    <Breadcrumb className={route.editor && !showCopy ? "hidden min-w-0 sm:block" : "min-w-0"}>
       <BreadcrumbList className="flex-nowrap">
         <BreadcrumbItem className="hidden sm:block">
           <BreadcrumbLink render={<Link to="/studio/" />}>
             Workspace
           </BreadcrumbLink>
         </BreadcrumbItem>
-        <BreadcrumbSeparator className="hidden sm:block" />
-        {project && (
+        {(showProject || showCopy) && (
+          <BreadcrumbSeparator className="hidden sm:block" />
+        )}
+        {showProject && (
           <>
             <BreadcrumbItem>
               <BreadcrumbLink
@@ -86,11 +88,11 @@ function Crumbs({ route }: { route: Route }) {
             <BreadcrumbSeparator />
           </>
         )}
-        {route.view === "copy" && route.editor && project ? (
+        {showCopy ? (
           <>
             <BreadcrumbItem className="hidden sm:block">
               <BreadcrumbLink
-                render={<Link to={editorURL(project, "languages")} />}
+                render={<Link to={editorURL(showCopy, "languages")} />}
               >
                 Languages
               </BreadcrumbLink>
@@ -102,10 +104,10 @@ function Crumbs({ route }: { route: Route }) {
               </BreadcrumbPage>
             </BreadcrumbItem>
           </>
-        ) : (
+        ) : !route.editor && (
           <BreadcrumbItem>
             <BreadcrumbPage className="truncate">
-              {section || (project ? "Images" : "All projects")}
+              {project ? "Images" : "All projects"}
             </BreadcrumbPage>
           </BreadcrumbItem>
         )}
@@ -247,22 +249,28 @@ export function App() {
         onSearch={() => setCommand(true)}
       />
       <SidebarInset className="min-w-0">
+        {!(route.editor && route.base) && (
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur-sm md:px-6">
-          <SidebarTrigger />
-          <Separator
-            orientation="vertical"
-            className="mr-1 data-[orientation=vertical]:h-4"
-          />
-          <Crumbs route={route} />
-          <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground xl:flex">
-            <Lock className="size-3" />
-            Changes stay on your computer
-          </span>
-        </header>
+            <SidebarTrigger />
+            <Separator
+              orientation="vertical"
+              className="mr-1 data-[orientation=vertical]:h-4"
+            />
+            <Crumbs route={route} />
+            <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground xl:flex">
+              <Lock className="size-3" />
+              Changes stay on your computer
+            </span>
+          </header>
+        )}
         <main
           id="main"
           tabIndex={-1}
-          className="@container/main mx-auto w-full max-w-[1600px] min-w-0 space-y-6 px-4 py-7 outline-none md:p-7 xl:p-9"
+          className={
+            route.editor && route.base
+              ? "@container/main mx-auto w-full max-w-[1600px] min-w-0 px-4 pb-7 outline-none md:px-6"
+              : "@container/main mx-auto w-full max-w-[1600px] min-w-0 space-y-6 px-4 py-7 outline-none md:p-7 xl:p-9"
+          }
         >
           {page}
         </main>

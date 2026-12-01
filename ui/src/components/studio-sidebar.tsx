@@ -57,7 +57,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ProjectAvatar } from "./common";
+import { Kbd, ProjectAvatar } from "./common";
 import { modifierKey, plural } from "@/lib/format";
 import {
   editorURL,
@@ -99,7 +99,7 @@ export function StudioSidebar({
   };
   return (
     <Sidebar collapsible="icon" className="sidebar">
-      <SidebarHeader className="relative gap-3 p-3">
+      <SidebarHeader className="relative gap-3 p-3 pb-1">
         {isMobile && (
           <Button
             aria-label="Close project sidebar"
@@ -111,7 +111,7 @@ export function StudioSidebar({
             <X />
           </Button>
         )}
-        <SidebarMenu>
+        <SidebarMenu className="gap-3">
           <SidebarMenuItem>
             <SidebarMenuButton
               render={<Link to="/studio/" onClick={close} />}
@@ -130,12 +130,16 @@ export function StudioSidebar({
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={onSearch} tooltip="Search projects">
+            <SidebarMenuButton
+              onClick={onSearch}
+              tooltip="Search projects"
+              className="h-9 border border-sidebar-border bg-background text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)] hover:bg-background hover:text-foreground active:bg-background group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:shadow-none dark:bg-input/30 dark:hover:bg-input/50"
+            >
               <Search />
-              <span>Search workspace</span>
-              <span className="ml-auto text-xs text-muted-foreground">
-                {modifierKey} K
-              </span>
+              <span>Search…</span>
+              <Kbd className="ml-auto bg-background group-data-[collapsible=icon]:hidden">
+                {modifierKey}K
+              </Kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -266,7 +270,7 @@ export function StudioSidebar({
                     />
                   }
                 >
-                  <span className="flex size-8 items-center justify-center rounded-lg border bg-background">
+                  <span className="flex size-8 items-center justify-center rounded-lg border bg-background text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
                     <Settings2 className="size-4" />
                   </span>
                   <span className="flex flex-1 flex-col text-left">
@@ -275,7 +279,7 @@ export function StudioSidebar({
                       {plural(workspace.projects.length, "connected project")}
                     </span>
                   </span>
-                  <ChevronsUpDown className="ml-auto" />
+                  <ChevronsUpDown className="ml-auto text-muted-foreground" />
                 </TooltipTrigger>
                 <TooltipContent
                   side="right"

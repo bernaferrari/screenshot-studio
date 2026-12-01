@@ -122,3 +122,37 @@ test('--boot picks an emulator image that can start, newest Android first', () =
   assert.deepEqual(usableAvds(['AOld', 'BGone', 'CNoImage', 'DNew', 'EUnlisted'], home, sdk), ['DNew', 'AOld']);
   fs.rmSync(root, {recursive: true, force: true});
 });
+
+test('a capture preflight refusal leaves the emulator and tour files alone', async t => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const {recapture, runTour} = require('../studio/studio.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-capture-preflight-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const calls = path.join(root, 'adb.log'), tour = path.join(root, 'capture.tour.ts');
+  fs.writeFileSync(path.join(root, 'adb'), `#!${process.execPath}
+const args = process.argv.slice(2);
+require('node:fs').appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+if (args.includes('getprop')) console.log(1);
+if (args.includes('size')) console.log('Override size: 200x400');
+`, {mode: 0o755});
+  fs.writeFileSync(path.join(root, 'studio.json'), JSON.stringify({
+    capture: {install: [{apk: 'test.apk', package: 'test.app'}]},
+  }));
+  fs.writeFileSync(path.join(root, 'profiles.json'), JSON.stringify({
+    phone: {width: 200, height: 400, captureWidth: 200, captureHeight: 400, captureDensity: 160},
+  }));
+  fs.writeFileSync(path.join(root, 'gallery.json'), '{}');
+  fs.writeFileSync(tour, 'export default {app: "test.app", uninstall: true, run() {}, teardown(d) { d.shell("teardown"); }}');
+  const previous = process.env.PATH;
+  process.env.PATH = root + path.delimiter + previous;
+  try {
+    const options = {listing: root, serial: 'emulator-5554', log() {}};
+    await assert.rejects(runTour(tour, {...options, locale: 'en-US'}), /display override/);
+    const result = await recapture({...options, build: false, export: false});
+    assert.equal(result.ok, false);
+    assert.match(result.error, /display override/);
+  } finally { process.env.PATH = previous; }
+  for (const command of fs.readFileSync(calls, 'utf8').trim().split('\n'))
+    assert.match(command, /^-s emulator-5554 shell (getprop \S+|wm (size|density))$/);
+  assert.equal(fs.existsSync(path.join(root, 'en-US/raw/tap-map.json')), false);
+});

@@ -56,7 +56,7 @@ export function CardWords({
   };
   return (
     <Section
-      title={`Words · ${language(locale)}`}
+      title={`Words in ${language(locale)}`}
       aside={
         <span
           role="status"
@@ -104,7 +104,7 @@ export function CardWords({
       )}
       {fields.length ? (
         <form
-          className="space-y-4"
+          className="space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
@@ -137,28 +137,30 @@ export function CardWords({
           {draft.error && (
             <p className="text-xs text-destructive">{draft.error}</p>
           )}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex min-h-7 items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               {keys.some((key) => key.includes("/"))
                 ? `Only in ${galleryLabel}`
                 : "Shared by every gallery"}
             </p>
-            <div className="flex items-center gap-2">
-              <Kbd className="hidden sm:inline-flex">{modifierKey} ↵</Kbd>
-              <Button
-                type="submit"
-                size="sm"
-                aria-label={`Save ${locale}/copy.json`}
-                disabled={!dirty || draft.saving || draft.conflict}
-              >
-                {draft.saving ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Check />
-                )}
-                Save words
-              </Button>
-            </div>
+            {(dirty || draft.saving) && (
+              <div className="flex items-center gap-2 animate-in fade-in-0 duration-150">
+                <Kbd className="hidden sm:inline-flex">{modifierKey} ↵</Kbd>
+                <Button
+                  type="submit"
+                  size="sm"
+                  aria-label={`Save ${locale}/copy.json`}
+                  disabled={draft.saving || draft.conflict}
+                >
+                  {draft.saving ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Check />
+                  )}
+                  Save words
+                </Button>
+              </div>
+            )}
           </div>
         </form>
       ) : (

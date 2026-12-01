@@ -24,6 +24,8 @@ import {usage} from '../cli/commands';
 export interface ServeOptions {
   /** Whether gallery.json and copy.json under the root may be written. */
   editable?: boolean;
+  /** The resolved listing when the caller selected a custom folder name. */
+  listingRoot?: string;
   /** Adds the project overview and /p/<id>/ mounts for every registered project. */
   workspace?: WorkspaceStore | null;
   activeProjectId?: string | null;
@@ -37,10 +39,11 @@ function writable(file: string, listingRoot: string): boolean {
   return (relative.length === 1 && relative[0] === 'gallery.json') ||
     (relative.length === 2 && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(relative[0]) && relative[1] === 'copy.json');
 }
-export function serve(root: string, port = 0, {editable = false, workspace = null, activeProjectId = null, selectFolder}: ServeOptions = {}): Promise<http.Server> {
+export function serve(root: string, port = 0, {editable = false, workspace = null, activeProjectId = null, selectFolder, listingRoot}: ServeOptions = {}): Promise<http.Server> {
   root = path.resolve(root);
   // The listing whose gallery.json and copy.json may be written: root itself, or its store-listing/.
-  const listing = fs.existsSync(path.join(root, 'studio.json')) ? root : path.join(root, 'store-listing');
+  const listing = listingRoot ? path.resolve(listingRoot)
+    : fs.existsSync(path.join(root, 'studio.json')) ? root : path.join(root, 'store-listing');
   const hub: WorkspaceHandler | null = workspace ? workspaceRoutes({store: workspace, uiDirectory: STUDIO_DIR, activeProjectId, selectFolder}) : null;
   /** `/<listing>/studio/<rest>` for any folder under root that holds a studio.json: the studio's own <rest>. */
   const studioFile = (pathname: string): string | null => {

@@ -13,7 +13,7 @@ import {imageSize} from './check';
 import {readJson, writeJson} from './project';
 import {installSkill, SKILL_FILE} from './skill';
 import {APP_STORE, defaultSimulators, iosGalleryFor} from './ios';
-import type {Card, Copy, Galleries, Profile, Profiles, StudioConfig} from '../core/types';
+import type {Card, Copy, Galleries, Listing, Profile, Profiles, StudioConfig} from '../core/types';
 import {usage} from '../cli/commands';
 
 /** The package this command runs from: its templates/, themes/ and skills/. */
@@ -68,18 +68,18 @@ const imagesIn = (folder: string) => fs.existsSync(folder) && fs.statSync(folder
 /** Screenshots per language, and the language the others follow (en-US when there is one). */
 export interface ScreenshotSets {byLocale: Record<string, string[]>; reference: string; folder: string; title?: string}
 
-function setsOf(byLocale: Record<string, string[]>, folder: string, title?: string): ScreenshotSets | null {
+function setsOf(byLocale: Record<string, string[]>, folder: string, preferredLocale?: string): ScreenshotSets | null {
   const locales = Object.keys(byLocale).filter(locale => byLocale[locale].length).sort();
   if (!locales.length) return null;
-  const reference = locales.includes('en-US') ? 'en-US' : locales[0];
-  return {byLocale: Object.fromEntries(locales.map(locale => [locale, byLocale[locale]])), reference, folder, title};
+  const reference = preferredLocale && locales.includes(preferredLocale) ? preferredLocale : locales.includes('en-US') ? 'en-US' : locales[0];
+  return {byLocale: Object.fromEntries(locales.map(locale => [locale, byLocale[locale]])), reference, folder};
 }
 
 /**
  * Screenshots the app already has, in every language, where store tools keep them: fastlane's (supply for Play,
  * snapshot/deliver for the App Store), then a screenshots/ folder. Also the app's name, when fastlane has it.
  */
-export function existingScreenshots(app: string, ios = false): ScreenshotSets | null {
+export function existingScreenshots(app: string, ios = false, preferredLocale?: string): ScreenshotSets | null {
   const languages = (folder: string) => fs.existsSync(path.join(app, folder)) ? fs.readdirSync(path.join(app, folder)).filter(name => LOCALE_DIR.test(name)) : [];
   const byLocale: Record<string, string[]> = {};
   if (ios) {
@@ -94,21 +94,21 @@ export function existingScreenshots(app: string, ios = false): ScreenshotSets | 
     const file = path.join(app, ios ? `fastlane/metadata/${locale}/name.txt` : `fastlane/metadata/android/${locale}/title.txt`);
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n')[0] || undefined : undefined;
   };
-  const fastlane = setsOf(byLocale, path.join(app, 'fastlane'));
+  const fastlane = setsOf(byLocale, path.join(app, 'fastlane'), preferredLocale);
   if (fastlane) return {...fastlane, title: title(fastlane.reference)};
   for (const folder of ['screenshots', 'docs/screenshots', 'store/screenshots']) {
-    const found = screenshotSets(path.join(app, folder));
+    const found = screenshotSets(path.join(app, folder), preferredLocale);
     if (found) return found;
   }
   return null;
 }
 
 /** A --screenshots folder: its own images (one language), or one subfolder per language (en-US/, de-DE/…). */
-export function screenshotSets(folder: string): ScreenshotSets | null {
+export function screenshotSets(folder: string, preferredLocale?: string): ScreenshotSets | null {
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return null;
   const own = imagesIn(folder);
-  if (own.length) return setsOf({'en-US': own}, folder);
-  return setsOf(Object.fromEntries(fs.readdirSync(folder).filter(name => LOCALE_DIR.test(name)).map(locale => [locale, imagesIn(path.join(folder, locale))])), folder);
+  if (own.length) return setsOf({[preferredLocale || 'en-US']: own}, folder);
+  return setsOf(Object.fromEntries(fs.readdirSync(folder).filter(name => LOCALE_DIR.test(name)).map(locale => [locale, imagesIn(path.join(folder, locale))])), folder, preferredLocale);
 }
 
 /** A card name from a file name: no extension, order prefix, timestamps or device suffixes ("Screenshot_20240101-101010"). */
@@ -143,6 +143,17 @@ function screenshotFiles(source: string): {folder: string; images: string[]} {
   return {folder, images};
 }
 
+function copyCapture(source: string, destination: string): boolean {
+  fs.mkdirSync(path.dirname(destination), {recursive: true});
+  try {
+    fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  }
+}
+
 function importScreenshots(source: string, listing: string, locale: string, log: (line: string) => void, ios = false) {
   const {folder, images} = screenshotFiles(source);
   const profiles: Profiles = {}, galleries: Galleries = {}, copy: Copy = {};
@@ -160,11 +171,11 @@ function importScreenshots(source: string, listing: string, locale: string, log:
     const cards = (galleries[kind] ||= []) as Card[];
     const feature = cards.some(card => card.feature === slug(file)) ? `${slug(file)}-${cards.length + 1}` : slug(file);
     const raw = `${kind}/${String(cards.length + 1).padStart(2, '0')}-${feature}${path.extname(file).toLowerCase()}`;
-    fs.mkdirSync(path.join(listing, locale, 'raw', kind), {recursive: true});
-    fs.copyFileSync(source, path.join(listing, locale, 'raw', raw));
+    const capture = `${locale}/raw/${raw}`;
+    if (copyCapture(source, path.join(listing, capture))) log(`imported  ${file} → ${capture}`);
+    else log(`kept      ${capture}`);
     cards.push({feature, raw, layout: 'big'});
     copy[feature] ||= {title: `Your headline\nabout *${words(file)}*`, body: 'One short line on why it matters.'};
-    log(`imported  ${file} → ${locale}/raw/${raw}`);
   }
   if (!Object.keys(galleries).length) throw new Error(`None of the images in ${folder || 'the list'} has a phone or tablet shape`);
   // Google Play: the 1024 × 500 feature graphic every listing needs, from the app's name and first phone screen.
@@ -195,9 +206,9 @@ function importLocale(images: string[], listing: string, locale: string, importe
     if (Math.abs(size.width / size.height - profile.captureWidth! / profile.captureHeight!) > .001) { log(`skipped   ${locale}/${file} (${size.width}×${size.height} isn't the ${kind} shape)`); continue; }
     const card = cards[used[kind] = (used[kind] ?? -1) + 1];
     if (!card?.raw) { log(`skipped   ${locale}/${file} (more ${kind} screenshots than the reference language has)`); continue; }
-    fs.mkdirSync(path.dirname(path.join(listing, locale, 'raw', card.raw)), {recursive: true});
-    fs.copyFileSync(source, path.join(listing, locale, 'raw', card.raw));
-    count++;
+    const capture = `${locale}/raw/${card.raw}`;
+    if (copyCapture(source, path.join(listing, capture))) count++;
+    else log(`kept      ${capture}`);
   }
   log(`imported  ${count === 1 ? '1 screenshot' : `${count} screenshots`} for ${locale}`);
   return count;
@@ -208,8 +219,9 @@ export function init(options: InitOptions = {}): InitResult {
   const log = options.log || ((line: string) => console.log(line));
   const app = path.resolve(options.app || '.');
   const listing = path.join(app, 'store-listing');
-  const found = options.screenshots && !options.screenshots.includes(',') ? screenshotSets(path.resolve(options.screenshots))
-    : !options.screenshots && !options.package ? existingScreenshots(app, options.platform === 'ios') : null;
+  const preferredLocale = options.locales?.[0];
+  const found = options.screenshots && !options.screenshots.includes(',') ? screenshotSets(path.resolve(options.screenshots), preferredLocale)
+    : !options.screenshots && !options.package ? existingScreenshots(app, options.platform === 'ios', preferredLocale) : null;
   if (found) log(`found     screenshots in ${Object.entries(found.byLocale).map(([locale, images]) => `${locale} (${images.length})`).join(', ')} in ${path.relative(app, found.folder) || '.'}`);
   const name = options.name || found?.title || path.basename(app);
   const pkg = options.package || '';
@@ -221,7 +233,7 @@ export function init(options: InitOptions = {}): InitResult {
   const locales = [...new Set([reference, ...Object.keys(found?.byLocale || {}), ...(options.locales || [])])];
   const result: InitResult = {listing, created: [], kept: [], cards: 0, theme, locales, imported: false};
   const sims = ios ? defaultSimulators() : null;
-  const fill = (text: string) => text.replaceAll('{{name}}', name).replaceAll('{{package}}', pkg || 'com.example.app')
+  const fill = (text: string) => text.replaceAll('{{name}}', () => name).replaceAll('{{package}}', pkg || 'com.example.app')
     .replaceAll('{{scheme}}', name.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'myapp')
     .replaceAll('{{defaultLocale}}', reference)
     .replaceAll('{{iphoneSimulator}}', sims?.iphone || '').replaceAll('{{ipadSimulator}}', sims?.ipad || '');
@@ -279,8 +291,18 @@ export function init(options: InitOptions = {}): InitResult {
     result.cards = ios ? 5 : 4;
   }
   if (ios) template('capture.tour.ts');
-  template('en-US/listing.json', `${reference}/listing.json`);
-  template('gitignore', '.gitignore');
+  write(`${reference}/listing.json`, {...readJson<Listing>(source('en-US/listing.json')), title: name});
+  const saved = readJson<StudioConfig>(path.join(listing, 'studio.json'));
+  const savedReference = saved.defaultLocale || 'en-US';
+  const ignore = fs.readFileSync(source('gitignore'), 'utf8').replaceAll('{{defaultLocale}}', savedReference);
+  const keepImportedRaw = result.imported || (!saved.capture && (saved.locales || []).some(locale =>
+    locale !== savedReference && fs.existsSync(path.join(listing, locale, 'raw'))));
+  const ignoreFile = path.join(listing, '.gitignore');
+  const importedRaw = '# Imported captures are source files.\n!/*/raw/\n';
+  if (keepImportedRaw && fs.existsSync(ignoreFile) && fs.readFileSync(ignoreFile, 'utf8') === ignore) {
+    fs.appendFileSync(ignoreFile, importedRaw);
+    log('updated   .gitignore');
+  } else write('.gitignore', keepImportedRaw ? ignore + importedRaw : ignore);
   template('README.md');
   installTheme(listing, theme, {fill, write, result, ios});
   // Agents working in the app find the playbook here, kept current with the studio.

@@ -20,10 +20,17 @@ export function CardCaptures({
   const devices = devicesFor(card);
   return (
     <Section
-      title={devices.length === 1 ? "Capture" : `Captures · ${devices.length}`}
+      title={devices.length === 1 ? "Capture" : `Captures`}
+      aside={
+        devices.length > 1 ? (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {devices.length}
+          </span>
+        ) : undefined
+      }
     >
       {devices.length ? (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="space-y-2">
           {devices.map((device, i) => (
             <Capture
               key={`${locale}:${device.raw}:${i}`}
@@ -41,7 +48,7 @@ export function CardCaptures({
       )}
       {(card.callouts || []).length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-medium">Callouts</p>
+          <p className="text-xs font-medium text-muted-foreground">Callouts</p>
           <ul className="space-y-1.5">
             {card.callouts!.map((callout, i) => (
               <CalloutRow key={i} callout={callout} />
@@ -67,8 +74,9 @@ function Capture({
   const openViewer = useMediaViewer();
   const [from, setFrom] = useState<string | null>(locale);
   const src = from ? asset(model.base, `../${from}/raw/${raw}`) : null;
+  const fallback = from && from !== locale;
   return (
-    <figure className="min-w-0 space-y-1.5">
+    <figure className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/20 p-2 pr-3">
       <button
         type="button"
         aria-label={`Show capture ${raw}`}
@@ -91,7 +99,7 @@ function Capture({
             event.currentTarget,
           )
         }
-        className="block aspect-[9/16] w-full cursor-zoom-in overflow-hidden rounded-md border bg-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:cursor-default"
+        className="block aspect-[9/16] w-12 shrink-0 cursor-zoom-in overflow-hidden rounded-md bg-muted ring-1 ring-black/10 outline-none transition-transform duration-150 hover:scale-[1.03] focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:cursor-default"
       >
         {src ? (
           <img
@@ -99,28 +107,30 @@ function Capture({
             src={src}
             alt=""
             loading="lazy"
-            className="size-full object-contain"
+            className="size-full object-cover object-top"
             onError={() =>
               setFrom(from !== model.reference ? model.reference : null)
             }
           />
         ) : (
-          <span className="grid size-full place-items-center p-2 text-center text-[11px] text-muted-foreground">
+          <span className="grid size-full place-items-center p-1 text-center text-[10px] text-muted-foreground">
             Missing
           </span>
         )}
       </button>
-      <figcaption className="space-y-0.5 text-[11px] leading-tight">
-        <span className="block truncate font-mono" title={raw}>
+      <figcaption className="min-w-0 flex-1 space-y-1">
+        <span className="block truncate font-mono text-xs" title={raw}>
           {raw.split("/").at(-1)}
         </span>
-        {(role || (from && from !== locale)) && (
-          <span className="block truncate text-muted-foreground">
-            {[role, from && from !== locale ? `${from} fallback` : null]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        )}
+        <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          {src ? language(from || locale) : "No capture in any language"}
+          {role && <span>· {role}</span>}
+          {fallback && (
+            <Status tone="warning" className="text-[10px]">
+              Reference fallback
+            </Status>
+          )}
+        </span>
       </figcaption>
     </figure>
   );

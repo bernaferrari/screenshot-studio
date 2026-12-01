@@ -2,6 +2,7 @@ import { useRef, type ComponentType } from "react";
 import { Link } from "react-router-dom";
 import { Image, Languages, ListChecks } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { ErrorNotice } from "./common";
 import { CopyEditor } from "./copy/copy-editor";
 import { GalleryView } from "./gallery/gallery-view";
@@ -39,10 +40,15 @@ export function Workbench({
     // The gallery stays mounted once opened, so its rendered cards survive a visit to another section.
     galleryOpened = useRef(false);
   if (error)
-    return <ErrorNotice message={error} title="This project could not open" />;
+    return (
+      <div className="space-y-6 pt-4">
+        <SidebarTrigger className="-ml-1" />
+        <ErrorNotice message={error} title="This project could not open" />
+      </div>
+    );
   if (!model)
     return (
-      <div className="space-y-6" aria-busy>
+      <div className="space-y-6 pt-4" aria-busy>
         <div className="flex items-center gap-4">
           <Skeleton className="size-12 rounded-xl" />
           <Skeleton className="h-8 w-56" />
@@ -67,7 +73,7 @@ export function Workbench({
     return `${route.base}?${query}`;
   };
   return (
-    <div className="@container/workbench space-y-3">
+    <div className="@container/workbench space-y-5">
       <ProjectHeader
         summary={summary}
         model={model}
@@ -79,7 +85,7 @@ export function Workbench({
       >
         <nav
           aria-label="Project sections"
-          className="-mb-px flex gap-1 overflow-x-auto"
+          className="flex gap-0.5 overflow-x-auto [scrollbar-width:none]"
         >
           {sections.map(([view, label, Icon]) => {
             const current = section === view,
@@ -93,18 +99,26 @@ export function Workbench({
                 to={linkFor(view)}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-2 text-sm sm:px-3 font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
                   current
-                    ? "border-foreground text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >
-                <Icon className="hidden size-4 min-[400px]:block" />
-                {label}
+                <Icon className="size-3.5" />
+                <span
+                  className={
+                    current
+                      ? "@max-[22rem]/workbench:sr-only"
+                      : "@max-[30rem]/workbench:sr-only"
+                  }
+                >
+                  {label}
+                </span>
                 {badge > 0 && (
                   <span
                     className={cn(
-                      "rounded px-1.5 text-xs tabular-nums",
+                      "min-w-5 rounded-full px-1.5 text-center text-[11px] leading-[18px] tabular-nums",
                       counts.errors
                         ? "bg-destructive/10 text-destructive"
                         : "bg-amber-500/15 text-amber-800 dark:text-amber-300",

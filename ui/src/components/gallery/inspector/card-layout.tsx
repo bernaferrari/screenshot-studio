@@ -32,9 +32,9 @@ export function CardLayout({
     inherits = Array.isArray(gallery) ? null : gallery.inherits,
     output = outputFile(kind, card, index);
   return (
-    <Section title="Layout">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Layout</dt>
+    <Section title="Details">
+      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 text-[13px] [&>dt]:text-muted-foreground">
+        <dt>Layout</dt>
         <dd className="flex flex-wrap gap-1">
           {card.layout ? (
             card.layout.split(/\s+/).map((word) => (
@@ -50,17 +50,17 @@ export function CardLayout({
             <span className="text-muted-foreground">Default</span>
           )}
         </dd>
-        <dt className="text-muted-foreground">Output</dt>
+        <dt>Output</dt>
         <dd className="truncate font-mono text-xs leading-5" title={output}>
           {output}
         </dd>
-        <dt className="text-muted-foreground">Size</dt>
+        <dt>Size</dt>
         <dd className="tabular-nums">
           {profile.width} × {profile.height}
         </dd>
         {inherits && (
           <>
-            <dt className="text-muted-foreground">Inherits</dt>
+            <dt>Inherits</dt>
             <dd>
               {model.profiles[inherits]?.label || pretty(inherits)} card{" "}
               {position(index)}
@@ -69,7 +69,7 @@ export function CardLayout({
         )}
         {card.vars && (
           <>
-            <dt className="text-muted-foreground">Variables</dt>
+            <dt>Variables</dt>
             <dd className="font-mono text-xs leading-5 break-all">
               {Object.entries(card.vars)
                 .map(([name, value]) => `${name}: ${value}`)
@@ -93,7 +93,7 @@ export function CardLayout({
 function EntryJson({ entry, label }: { entry: unknown; label: string }) {
   const text = JSON.stringify(entry, null, 2);
   return (
-    <Collapsible className="rounded-md border">
+    <Collapsible className="rounded-lg border bg-muted/20">
       <div className="flex items-center justify-between gap-2 py-1 pr-1 pl-3">
         <CollapsibleTrigger
           render={

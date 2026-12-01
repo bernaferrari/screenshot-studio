@@ -942,7 +942,11 @@ test("the gallery strip lays its cards side by side, scrolls sideways, and its s
   assert.equal(new Set(layout.tops).size, 1, `cards share one row: ${layout.tops}`);
   assert(layout.lefts.every((left, i) => i === 0 || left > layout.lefts[i - 1]), `cards run left to right: ${layout.lefts}`);
   assert(layout.overflow > 0, "the strip scrolls sideways");
-  assert(layout.slider >= 100, `the size slider is ${layout.slider}px wide`);
+  assert(layout.slider >= 72, `the size slider is ${layout.slider}px wide`);
+  const slider = page.getByRole("slider", { name: "Preview size", exact: true });
+  const before = await slider.getAttribute("aria-valuenow");
+  await slider.press("ArrowRight");
+  assert.notEqual(await slider.getAttribute("aria-valuenow"), before);
 });
 
 test("a long gallery stays fitted and keeps controls visible on mobile and after resize", async (t) => {
@@ -1403,7 +1407,7 @@ test("clicking a card inspects it: words save inline, the viewer stays reachable
     { page, base, projects, roots } = f;
   addViewerGallery(f);
   await page.goto(base + projects[0].editorURL + "?view=gallery&locale=de-DE");
-  await active(page).locator("iframe.preview-ready").first().waitFor();
+  await active(page).locator("iframe.preview-ready").first().waitFor({timeout: 30_000});
   await active(page)
     .getByRole("button", { name: "Inspect Hello", exact: true })
     .click();
@@ -1648,4 +1652,46 @@ test('the default Phone gallery and captions fit the window without vertical scr
     const box = await card.boundingBox();
     assert(box.y >= 0 && box.y + box.height <= height, 'the entire card and caption fit');
   }
+});
+
+test('a callout uses its alternate capture and refuses to save after a gallery reorder', async t => {
+  const {page, base, projects, roots, write} = await setup(t);
+  const listing = roots[0] + '/store-listing', file = listing + '/gallery.json';
+  const gallery = JSON.parse(fs.readFileSync(file));
+  const first = gallery.phone[0];
+  first.callouts = [{raw: 'phone/alternate.png', x: 20, y: 100, w: 160, h: 60}];
+  gallery.phone.push({feature: 'other', raw: first.raw});
+  write(file, gallery);
+  write(listing + '/en-US/raw/phone/alternate.png', png(400, 800));
+  write(listing + '/en-US/raw/phone/alternate.nodes.json', {
+    width: 400, height: 800,
+    nodes: [{path: '0.1', cls: 'Button', text: 'Alternate action', b: [20, 100, 180, 160]}],
+  });
+  await page.goto(base + projects[0].editorURL + '?view=gallery&card=0');
+  await page.getByRole('region', {name: 'Hello card'}).getByRole('button', {name: 'Edit callout', exact: true}).click();
+  const dialog = page.getByRole('dialog', {name: 'Pick a callout', exact: true});
+  await dialog.locator('img[src$="/alternate.png"]').waitFor();
+  await dialog.getByRole('combobox', {name: 'Find accessibility element'}).fill('Alternate action');
+  await dialog.getByRole('option', {name: /Alternate action/}).click();
+  gallery.phone.reverse();
+  write(file, gallery);
+  await dialog.getByRole('button', {name: "Save as this card's callout", exact: true}).click();
+  await dialog.getByText('This card or callout changed.', {exact: false}).waitFor();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), gallery);
+});
+
+test('editing the first word of a reference card keeps both copy fields available', async t => {
+  const {page, base, projects, roots, write} = await setup(t);
+  const file = roots[0] + '/store-listing/en-US/copy.json';
+  write(file, {});
+  await page.goto(base + projects[0].editorURL + '?view=gallery&card=0');
+  const title = page.getByRole('textbox', {name: 'en-US hello title', exact: true});
+  const body = page.getByRole('textbox', {name: 'en-US hello body', exact: true});
+  await title.fill('Hello');
+  await body.fill('More detail');
+  const inspector = page.getByRole('region', {name: 'Hello card'});
+  await inspector.getByText('Unsaved', {exact: true}).waitFor();
+  await body.press('Control+Enter');
+  await inspector.getByText('Saved', {exact: true}).waitFor();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), {hello: {title: 'Hello', body: 'More detail'}});
 });

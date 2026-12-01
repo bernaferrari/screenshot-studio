@@ -6,10 +6,29 @@ import type {ListingFiles} from './project';
 import {OUTPUT_RECORD} from './export-ownership';
 import {inside} from './workspace/store';
 
+export function sheetFormat(file: string): 'png' | 'jpeg' | undefined {
+  const extension = path.extname(file).toLowerCase();
+  if (extension === '.png') return 'png';
+  if (extension === '.jpg' || extension === '.jpeg') return 'jpeg';
+}
+
 type OutputOwner = {file: string; path?: string};
 
 export function outputProblems(files: ListingFiles): (OutputOwner & {message: string})[] {
   const problems: (OutputOwner & {message: string})[] = [];
+  for (const [index, strip] of (files.config.readmeStrips || []).entries()) {
+    const owner = {file: 'studio.json', path: `readmeStrips[${index}]`};
+    if (!files.profiles[strip.kind] || !files.galleries[strip.kind]) {
+      problems.push({...owner, message: `README strip names an unknown gallery "${strip.kind}". Choose a gallery from gallery.json.`});
+      continue;
+    }
+    const count = cardsFor(files.galleries, strip.kind).length;
+    if (!strip.cards.length) problems.push({...owner, message: 'README strip needs at least one card index.'});
+    strip.cards.forEach((card, index) => {
+      if (!Number.isInteger(card) || card < 0 || card >= count)
+        problems.push({...owner, path: `${owner.path}.cards[${index}]`, message: `Card index ${card} is outside "${strip.kind}", which has ${count} cards. Use a zero-based index from that gallery.`});
+    });
+  }
   for (const locale of files.locales) {
     const root = path.resolve(files.listing, locale), destinations = new Map<string, OutputOwner>();
     const physical = (file: string): string => {
@@ -43,6 +62,10 @@ export function outputProblems(files: ListingFiles): (OutputOwner & {message: st
       if (previous) problems.push({...owner, message: `Output ${file} is also written by ${previous.file}${previous.path ? ` ${previous.path}` : ''}. Give each output a unique path.`});
       else destinations.set(canonical, owner);
     };
+    const addSheet = (file: string, owner: OutputOwner) => {
+      if (sheetFormat(file)) add(file, owner);
+      else problems.push({...owner, message: `Use a .png, .jpg or .jpeg filename for ${file}.`});
+    };
     if (files.config.writeAssets !== false) add('assets.json', {file: `${locale}/assets.json`});
     for (const kind of Object.keys(files.galleries)) {
       const profile = files.profiles[kind];
@@ -50,9 +73,10 @@ export function outputProblems(files: ListingFiles): (OutputOwner & {message: st
       const cards = cardsFor(files.galleries, kind);
       cards.forEach((card, i) => add(outputFile(kind, card, i), {file: 'gallery.json', path: `${kind}[${i}]`}));
       if (cards.length >= 2 && !profile.defaultLocaleOnly && files.config.contactSheets?.[kind] !== false)
-        add(files.config.contactSheets?.[kind] || `contact-${kind}.jpg`, {file: 'studio.json', path: `contactSheets.${kind}`});
+        addSheet(files.config.contactSheets?.[kind] || `contact-${kind}.jpg`, {file: 'studio.json', path: `contactSheets.${kind}`});
     }
-    if (locale === files.defaultLocale) for (const strip of files.config.readmeStrips || []) add(strip.file, {file: 'studio.json', path: 'readmeStrips'});
+    if (locale === files.defaultLocale) for (const [index, strip] of (files.config.readmeStrips || []).entries())
+      addSheet(strip.file, {file: 'studio.json', path: `readmeStrips[${index}].file`});
   }
   return problems;
 }

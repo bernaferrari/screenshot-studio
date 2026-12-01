@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { typing } from "@/lib/hooks";
 
 /** While a card is inspected: Escape closes the inspector; ← and → move between cards, unless typing or a dialog is open. */
@@ -7,11 +7,12 @@ export function useCardKeys(
   close: () => void,
   move: (direction: number) => void,
 ): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return;
     const keys = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
+        event.isComposing ||
         typing(event) ||
         event.metaKey ||
         event.ctrlKey ||
@@ -20,7 +21,7 @@ export function useCardKeys(
         return;
       if (
         document.querySelector(
-          '[role="dialog"][data-state="open"]:not(.inspector-sheet), [role="alertdialog"], [role="menu"], [role="listbox"]',
+          '[role="dialog"]:not(.inspector-sheet):not([data-closed]), [role="alertdialog"], [role="menu"], [role="listbox"]',
         )
       )
         return;
@@ -30,7 +31,14 @@ export function useCardKeys(
       else return;
       event.preventDefault();
     };
+    // A focused inspector button can open a tooltip, which consumes Escape.
+    // Close the inspector first when no dialog or menu is handling the key.
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") keys(event); };
+    addEventListener("keydown", escape, true);
     addEventListener("keydown", keys);
-    return () => removeEventListener("keydown", keys);
+    return () => {
+      removeEventListener("keydown", escape, true);
+      removeEventListener("keydown", keys);
+    };
   }, [enabled, close, move]);
 }

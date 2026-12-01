@@ -6,12 +6,20 @@ import type {Card, CardReport, Copy, Galleries, Profile, Profiles, StudioConfig,
 export async function json<T>(file: string): Promise<T>;
 export async function json<T>(file: string, optional: true): Promise<T | null>;
 export async function json<T>(file: string, optional = false): Promise<T | null> {
-  const response = await fetch(file);
-  if (!response.ok) {
-    if (optional) return null;
-    throw new Error(`Cannot load ${file}`);
+  for (const delay of [50, 150, 0]) {
+    const response = await fetch(file);
+    if (!response.ok) {
+      if (optional) return null;
+      throw new Error(`Cannot load ${file}`);
+    }
+    try { return withoutMeta(await response.json()); }
+    catch (error) {
+      // An external editor may have truncated the file just before this preview loaded.
+      if (!delay || !(error instanceof SyntaxError)) throw error;
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
   }
-  return withoutMeta(await response.json());
+  throw new Error(`Cannot read JSON from ${file}`);
 }
 
 export interface Loaded {

@@ -8,7 +8,7 @@ import type {Profiles, StudioConfig, Tour, TourDevice, TourStep} from '../../cor
 import {spawnSync} from 'node:child_process';
 import {missingEmulator} from '../recapture';
 import {readJson, STUDIO_DIR} from '../project';
-import {Emulator, SCALES, sleep} from './emulator';
+import {CapturePreflightError, Emulator, SCALES, sleep} from './emulator';
 import {goBack, matcher, openApp, readTree, swipePoints, TapMap, tapNode, tapPoint, type Target, type TreeNode, typeText} from './screen';
 import {appleLanguage, Simulator} from './simulator';
 
@@ -56,10 +56,10 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
   if (!ios) {
     const serial = options.serial || '';
     const problem = missingEmulator(serial);
-    if (problem) throw new Error(problem);
+    if (problem) throw new CapturePreflightError(problem);
     emu = new Emulator(serial);
     if (tour.battery !== undefined) emu.battery = tour.battery;
-    if (!emu.isEmulator()) throw new Error(`${serial} is not an emulator. Captures run only on emulators, never on a phone.`);
+    emu.checkReady();
   }
   const android = () => { if (!emu) throw new Error('This is Android only: the tour is capturing on iOS simulators.'); return emu; };
   const simulator = () => { if (!sim) throw new Error('This is iOS only: the tour is capturing on an Android emulator.'); return sim; };
@@ -285,12 +285,17 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
   };
 
   const step = async (fn: TourStep | null | undefined) => fn ? fn(d) : undefined;
+  let started = false, installed = false;
   try {
     if (emu) {
       emu.prepare({offline, animations: tour.animations !== false});
-      if (tour.install) emu.install(path.resolve(options.listing, tour.install), tour.app);
+      if (tour.install) {
+        emu.install(path.resolve(options.listing, tour.install), tour.app);
+        installed = true;
+      }
       if (appLocale) emu.appLocale(tour.app, options.locale);
     }
+    started = true;
     await step(tour.setup);
     for (const [name, p] of sizes) {
       profile = d.profile = name;
@@ -327,11 +332,11 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
     }
   } finally {
     // Teardown runs even after a failure: it undoes what setup did (fixtures, a host's desktop).
-    try { await step(tour.teardown); } catch (error) { log(`teardown: ${(error as Error).message}`); }
-    if (taps?.recording) { fs.mkdirSync(path.dirname(mapFile), {recursive: true}); fs.writeFileSync(mapFile, taps.json()); }
-    const failures = [...(emu ? emu.restore({pkg: tour.app, appLocale, offline, uninstall: tour.uninstall}) : []),
+    try { if (started) await step(tour.teardown); } catch (error) { log(`teardown: ${(error as Error).message}`); }
+    const failures = [...(emu ? emu.restore({pkg: started || installed ? tour.app : undefined, uninstall: tour.uninstall}) : []),
       ...[...sims.values()].flatMap(device => device.restore({bundle: tour.app, uninstall: tour.uninstall}))];
     for (const failure of failures) log(`cleanup: ${failure}`);
+    if (started && taps?.recording) { fs.mkdirSync(path.dirname(mapFile), {recursive: true}); fs.writeFileSync(mapFile, taps.json()); }
   }
   return written;
 }
