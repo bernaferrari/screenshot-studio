@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Toggle } from "@/components/ui/toggle";
 import { Choice, SearchField } from "@/components/common";
 import { position, pretty } from "@/lib/format";
@@ -10,6 +11,7 @@ export function CopyFilters({
   onMissing,
   keys,
   onJump,
+  children,
 }: {
   query: string;
   onQuery(query: string): void;
@@ -17,10 +19,12 @@ export function CopyFilters({
   onMissing(missing: boolean): void;
   keys: string[];
   onJump(key: string): void;
+  /** Whatever ends the bar: saving. */
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
-      <div className="min-w-48 flex-1">
+    <div className="sticky top-[4.25rem] z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 p-2 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_6px_16px_-8px_rgb(0_0_0/0.12)] backdrop-blur-sm">
+      <div className="min-w-44 flex-1">
         <SearchField
           label="Search copy"
           value={query}
@@ -31,8 +35,8 @@ export function CopyFilters({
       <Toggle
         pressed={missing}
         onPressedChange={onMissing}
-        variant="outline"
         aria-label="Missing only"
+        className="text-muted-foreground aria-pressed:text-foreground"
       >
         Missing only
       </Toggle>
@@ -47,8 +51,9 @@ export function CopyFilters({
             label: `${position(i)} · ${pretty(key)}`,
           })),
         ]}
-        className="w-44"
+        className="w-40"
       />
+      {children}
     </div>
   );
 }

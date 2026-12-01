@@ -117,7 +117,7 @@ export function CardFrame({
           <div className="missing flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
             <ImageOff className="size-6" />
             <strong className="font-medium">No export yet</strong>
-            {height > 220 && <span>Live shows this language's artwork.</span>}
+            {height > 220 && <span>Rendered shows this language's artwork.</span>}
           </div>
         ) : (
           <img
@@ -162,6 +162,9 @@ export function CardFrame({
               }}
             />
           ))}
+          {shown < 0 && (
+            <div aria-hidden className="card-shimmer pointer-events-none absolute inset-0 z-10" />
+          )}
         </>
       )}
     </div>

@@ -1,6 +1,12 @@
-import { useId, useState, type ReactNode } from "react";
-import { ChartNoAxesColumn } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowRight, ChartNoAxesColumn, Copy } from "lucide-react";
 import { Button } from "./ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "./ui/popover";
 import { SidebarTrigger } from "./ui/sidebar";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -60,25 +66,39 @@ function LiveIndicator({ state }: { state: LiveState }) {
 
 function Stat({
   label,
-  children,
-  tone,
+  value,
+  total,
+  detail,
 }: {
   label: string;
-  children: ReactNode;
-  tone?: "warning" | "danger" | "success";
+  value: ReactNode;
+  /** With a total, the value is a count out of it, drawn as a bar. */
+  total?: number;
+  detail?: ReactNode;
 }) {
+  const n = typeof value === "number" ? value : undefined,
+    short = total != null && n != null && n < total;
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 space-y-1.5 rounded-lg bg-muted/50 p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd
-        className={cn(
-          "mt-0.5 text-sm font-medium tabular-nums",
-          tone === "warning" && "text-amber-700 dark:text-amber-300",
-          tone === "danger" && "text-destructive",
-          tone === "success" && "text-emerald-700 dark:text-emerald-400",
+      <dd className="space-y-1.5">
+        <p className="text-lg leading-none font-semibold tracking-tight tabular-nums">
+          <span className={short ? "text-amber-700 dark:text-amber-300" : undefined}>
+            {value}
+          </span>
+          {total != null && (
+            <span className="text-sm font-normal text-muted-foreground"> / {total}</span>
+          )}
+        </p>
+        {total != null && n != null && (
+          <div aria-hidden className="h-1 overflow-hidden rounded-full bg-foreground/10">
+            <div
+              className={cn("h-full rounded-full", short ? "bg-amber-500" : "bg-emerald-500")}
+              style={{ width: `${total ? Math.min(100, (n / total) * 100) : 100}%` }}
+            />
+          </div>
         )}
-      >
-        {children}
+        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
       </dd>
     </div>
   );
@@ -104,8 +124,6 @@ export function ProjectHeader({
   actions: ProjectActions;
   children: ReactNode;
 }) {
-  const [details, setDetails] = useState(false);
-  const detailId = useId();
   const now = useNow(),
     name = summary?.name || model.config.app || "Project",
     totals = summary?.totals,
@@ -120,105 +138,99 @@ export function ProjectHeader({
         <div className="min-w-0">{children}</div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <LiveIndicator state={live} />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Project details"
-            title="Project details"
-            aria-controls={detailId}
-            aria-expanded={details}
-            onClick={() => setDetails(!details)}
-          >
-            <ChartNoAxesColumn />
-          </Button>
+          <Popover>
+            <PopoverTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Project details"
+                  title="Project details"
+                />
+              }
+            >
+              <ChartNoAxesColumn />
+            </PopoverTrigger>
+            <PopoverContent className="w-[22rem]">
+              <div className="space-y-1 border-b px-4 py-3">
+                <PopoverTitle>{name}</PopoverTitle>
+                {summary && (
+                  <button
+                    type="button"
+                    title="Copy the project folder"
+                    onClick={() =>
+                      copyText(summary.root)
+                        .then(() => toast.success("Project folder copied"))
+                        .catch(() => toast.error("Clipboard access is unavailable."))
+                    }
+                    className="group/path flex max-w-full items-center gap-1.5 rounded font-mono text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className="truncate">{summary.displayRoot}</span>
+                    <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover/path:opacity-100" />
+                  </button>
+                )}
+              </div>
+              <dl className="grid grid-cols-2 gap-2 p-3">
+                <Stat
+                  label="Cards"
+                  value={summary ? summary.cardCount : "–"}
+                  detail={`in ${plural(galleries, "gallery", "galleries")}`}
+                />
+                <Stat
+                  label="Languages complete"
+                  value={summary ? summary.completeLocales : "–"}
+                  total={summary ? summary.locales.length : model.locales.length}
+                />
+                {totals && (
+                  <Stat
+                    label="Captures"
+                    value={totals.captures}
+                    total={totals.expectedCaptures}
+                  />
+                )}
+                {totals && (
+                  <Stat
+                    label="Exports"
+                    value={totals.exports}
+                    total={totals.expectedExports}
+                    detail={`Last ${summary?.lastExport ? ago(summary.lastExport, now) : "never"}`}
+                  />
+                )}
+              </dl>
+              <Link
+                to={reviewURL}
+                className="flex items-center gap-2 border-t px-4 py-3 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    counts.errors
+                      ? "bg-destructive"
+                      : issues
+                        ? "bg-amber-500"
+                        : "bg-emerald-500",
+                  )}
+                />
+                <span className="text-muted-foreground">To fix</span>
+                <span className="font-medium">
+                  {reviewing && !issues && !counts.notes
+                    ? "Checking…"
+                    : issues
+                      ? [
+                          counts.errors && plural(counts.errors, "error"),
+                          counts.warnings && plural(counts.warnings, "warning"),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : "Nothing"}
+                </span>
+                <ArrowRight className="ml-auto size-4 text-muted-foreground" />
+              </Link>
+            </PopoverContent>
+          </Popover>
           {summary && <ProjectMenu project={summary} actions={actions} />}
         </div>
-      </div>
-      <div
-        id={detailId}
-        hidden={!details}
-        className="col-span-full space-y-3 border-t py-3"
-      >
-        {summary && (
-          <button
-            type="button"
-            title="Copy the project folder"
-            onClick={() =>
-              copyText(summary.root)
-                .then(() => toast.success("Project folder copied"))
-                .catch(() => toast.error("Clipboard access is unavailable."))
-            }
-            className="mt-0.5 block max-w-full truncate rounded font-mono text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {summary.displayRoot}
-          </button>
-        )}
-        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 @min-[40rem]/workbench:flex @min-[40rem]/workbench:flex-wrap">
-          <Stat label="Cards">
-            {summary ? summary.cardCount : "–"}{" "}
-            <span className="font-normal text-muted-foreground">
-              in {plural(galleries, "gallery", "galleries")}
-            </span>
-          </Stat>
-          <Stat
-            label="Languages"
-            tone={
-              summary && summary.completeLocales === summary.locales.length
-                ? "success"
-                : undefined
-            }
-          >
-            {summary
-              ? `${summary.completeLocales} / ${summary.locales.length}`
-              : model.locales.length}{" "}
-            <span className="font-normal text-muted-foreground">complete</span>
-          </Stat>
-          {totals && (
-            <Stat
-              label="Captures"
-              tone={
-                totals.captures < totals.expectedCaptures
-                  ? "warning"
-                  : undefined
-              }
-            >
-              {totals.captures} / {totals.expectedCaptures}
-            </Stat>
-          )}
-          {totals && (
-            <Stat
-              label="Exports"
-              tone={
-                totals.exports < totals.expectedExports ? "warning" : undefined
-              }
-            >
-              {totals.exports} / {totals.expectedExports}{" "}
-              <span className="font-normal text-muted-foreground">
-                · {summary?.lastExport ? ago(summary.lastExport, now) : "never"}
-              </span>
-            </Stat>
-          )}
-          <Stat
-            label="To fix"
-            tone={counts.errors ? "danger" : issues ? "warning" : "success"}
-          >
-            <Link
-              to={reviewURL}
-              className="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {reviewing && !issues && !counts.notes
-                ? "Checking…"
-                : issues
-                  ? [
-                      counts.errors && plural(counts.errors, "error"),
-                      counts.warnings && plural(counts.warnings, "warning"),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : "Nothing"}
-            </Link>
-          </Stat>
-        </dl>
       </div>
     </header>
   );

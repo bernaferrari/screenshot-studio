@@ -25,7 +25,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Separator } from "@/components/ui/separator";
 import {
   SidebarInset,
   SidebarProvider,
@@ -63,6 +62,8 @@ function Crumbs({ route }: { route: Route }) {
   const project = route.project;
   const showProject = project && !route.editor;
   const showCopy = route.editor && route.view === "copy" && project;
+  // All projects names itself in its heading.
+  if (!project) return null;
   return (
     <Breadcrumb className={route.editor && !showCopy ? "hidden min-w-0 sm:block" : "min-w-0"}>
       <BreadcrumbList className="flex-nowrap">
@@ -251,11 +252,7 @@ export function App() {
       <SidebarInset className="min-w-0">
         {!(route.editor && route.base) && (
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur-sm md:px-6">
-            <SidebarTrigger />
-            <Separator
-              orientation="vertical"
-              className="mr-1 data-[orientation=vertical]:h-4"
-            />
+            <SidebarTrigger className="-ml-1" />
             <Crumbs route={route} />
             <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground xl:flex">
               <Lock className="size-3" />

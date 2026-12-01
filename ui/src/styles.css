@@ -184,3 +184,22 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* A card whose live preview hasn't drawn yet: a soft sweep instead of words. */
+.card-shimmer {
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklab, var(--background) 55%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: card-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes card-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -20% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-shimmer { animation: none; opacity: 0.5; }
+}

@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import type { Dispatch } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,8 +63,16 @@ export function CalloutSettings({
       </div>
       <Collapsible>
         <CollapsibleTrigger
-          render={<Button type="button" variant="ghost" size="sm" />}
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="group/precise -ml-2 text-muted-foreground hover:text-foreground"
+            />
+          }
         >
+          <ChevronRight className="transition-transform group-data-panel-open/precise:rotate-90" />
           Precise selection
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 pt-3">

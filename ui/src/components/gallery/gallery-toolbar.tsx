@@ -143,10 +143,18 @@ export function GalleryToolbar({
           }}
         >
           <TabsList activateOnFocus={false} aria-label="Preview source">
-            <TabsTrigger value="live" className="px-2.5">
-              Live
+            <TabsTrigger
+              value="live"
+              className="px-2.5"
+              title="Drawn now from the project's files, unsaved words included"
+            >
+              Rendered
             </TabsTrigger>
-            <TabsTrigger value="exported" className="px-2.5">
+            <TabsTrigger
+              value="exported"
+              className="px-2.5"
+              title="The PNG files the last export wrote"
+            >
               Exported
             </TabsTrigger>
           </TabsList>

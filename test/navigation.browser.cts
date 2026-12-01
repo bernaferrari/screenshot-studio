@@ -804,7 +804,7 @@ test("live and exported gallery cards use the same viewer without reloading thei
   await waitViewer(page, "image");
   await page.keyboard.press("Escape");
   await viewer(page).waitFor({ state: "hidden" });
-  await page.getByRole("tab", { name: "Live", exact: true }).click();
+  await page.getByRole("tab", { name: "Rendered", exact: true }).click();
   await choice(page, "Language", "German (Germany)");
   await page.waitForFunction(() =>
     document

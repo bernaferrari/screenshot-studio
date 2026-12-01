@@ -143,6 +143,37 @@ export function Status({
   );
 }
 
+const dotClass: Record<Tone, string> = {
+  muted: "bg-muted-foreground/40",
+  success: "bg-emerald-500",
+  warning: "bg-amber-500",
+  danger: "bg-destructive",
+  info: "bg-sky-500",
+};
+
+/** A quieter status than a badge, for lists where most rows carry one: a coloured dot and the words. */
+export function StatusDot({
+  children,
+  tone = "muted",
+  className,
+}: {
+  children: ReactNode;
+  tone?: Tone;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground",
+        className,
+      )}
+    >
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotClass[tone])} />
+      {children}
+    </span>
+  );
+}
+
 export function ErrorNotice({
   message,
   title = "Something needs attention",

@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Choice, ErrorNotice, Status } from "@/components/common";
+import { Choice, ErrorNotice, StatusDot } from "@/components/common";
 import { asset, errorMessage, request } from "@/lib/api";
 import {
   pickedCallout,
@@ -248,11 +248,11 @@ function Picker({
                 dispatch={dispatch}
               />
             )}
-            <Status>
+            <StatusDot tone={value ? "success" : "muted"}>
               {value
-                ? `${value.w} × ${value.h} px`
+                ? `${value.w} × ${value.h} px selected`
                 : "Select an element or draw a box"}
-            </Status>
+            </StatusDot>
             <CalloutSettings pick={pick} value={value} dispatch={dispatch} />
             {(error || capture.error) && (
               <ErrorNotice message={error || capture.error} />

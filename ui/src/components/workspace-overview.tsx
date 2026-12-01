@@ -1,16 +1,6 @@
-import { useState, type ComponentType } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  CheckCheck,
-  Download,
-  FolderOpen,
-  Globe2,
-  Image,
-  Layers,
-  Plus,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowRight, Image, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,11 +8,9 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   EmptyState,
@@ -30,13 +18,14 @@ import {
   PageHeading,
   ProjectAvatar,
   SearchField,
-  Status,
+  StatusDot,
 } from "./common";
 import type { ProjectActions } from "./projects/project-dialogs";
 import { ProjectMenu } from "./projects/project-menu";
 import { useMediaViewer } from "./viewer/media-viewer";
 import { errorMessage } from "@/lib/api";
 import type { MediaItem } from "@/lib/media";
+import { plural } from "@/lib/format";
 import { projectURL } from "@/lib/route";
 import type { ProjectSummary, WorkspaceData } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -101,40 +90,6 @@ export function Filmstrip({
   );
 }
 
-function Metrics({
-  items,
-}: {
-  items: [
-    number | string,
-    string,
-    string,
-    ComponentType<{ className?: string }>,
-  ][];
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-3 @min-[52rem]/overview:grid-cols-4">
-      {items.map(([number, label, hint, Icon]) => (
-        <Card key={label} className="gap-0 py-0 shadow-none">
-          <CardContent className="px-4 py-4 sm:px-5">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-muted-foreground">
-                {label}
-              </p>
-              <Icon className="size-4 shrink-0 text-muted-foreground/70" />
-            </div>
-            <p className="text-2xl font-semibold tracking-tight tabular-nums">
-              {number}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {hint}
-            </p>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
 function ProjectCard({
   project,
   actions,
@@ -176,52 +131,29 @@ function ProjectCard({
         <ProjectMenu project={project} actions={actions} />
       </CardHeader>
       <Filmstrip project={project} />
-      <CardContent className="flex-1 space-y-4 px-5 py-4">
+      <CardContent className="flex flex-1 items-center justify-between gap-3 px-5 py-3">
         {project.kind === "studio" ? (
-          <>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <Globe2 className="size-3.5" />
-                Languages
-              </span>
-              <span className="font-medium tabular-nums">
-                {project.completeLocales} / {project.locales.length} complete
-              </span>
-            </div>
-            <Progress
-              value={
-                project.locales.length
-                  ? (project.completeLocales / project.locales.length) * 100
-                  : 0
-              }
-              className="h-1"
-              aria-label={`${project.name} complete language asset sets`}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <Status tone={remaining ? "muted" : "success"}>
-                {remaining
-                  ? `${remaining} languages to finish`
-                  : "Assets complete"}
-              </Status>
-              <span className="tabular-nums">
-                {project.totals.captures} / {project.totals.expectedCaptures}{" "}
-                captures
-              </span>
-            </div>
-          </>
+          <StatusDot
+            tone={remaining ? "warning" : "success"}
+            className="min-w-0 flex-1 tabular-nums"
+          >
+            <span>
+              {project.completeLocales} / {project.locales.length} languages
+              complete
+            </span>
+          </StatusDot>
         ) : (
-          <p className="text-sm leading-relaxed text-muted-foreground">
+          <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
             {project.kind === "library"
               ? `${project.imageCount}${project.truncated ? "+" : ""} images found in this folder.`
               : project.problem}
           </p>
         )}
-      </CardContent>
-      <CardFooter className="justify-end gap-2 border-t bg-muted/20 px-5 py-3">
         <Button
           render={<Link to={projectURL(project)} />}
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="-mr-2 shrink-0"
         >
           {project.kind === "studio"
             ? "Open studio"
@@ -230,7 +162,7 @@ function ProjectCard({
               : "Reconnect"}
           <ArrowRight />
         </Button>
-      </CardFooter>
+      </CardContent>
     </Card>
   );
 }
@@ -270,7 +202,15 @@ export function WorkspaceOverview({
     <div className="@container/overview space-y-7">
       <PageHeading
         title="Projects"
-        description="Your screenshots, galleries and languages at a glance."
+        description={
+          studios.length
+            ? [
+                plural(studios.reduce((n, p) => n + p.cardCount, 0), "card"),
+                `in ${plural(studios.reduce((n, p) => n + p.galleries.length, 0), "gallery", "galleries")}`,
+                `· ${studios.reduce((n, p) => n + p.completeLocales, 0)} of ${plural(studios.reduce((n, p) => n + p.locales.length, 0), "language set")} complete`,
+              ].join(" ")
+            : "Your screenshots, galleries and languages at a glance."
+        }
         actions={
           <>
             <IconButton
@@ -287,34 +227,6 @@ export function WorkspaceOverview({
             </Button>
           </>
         }
-      />
-      <Metrics
-        items={[
-          [
-            workspace.projects.length,
-            "Connected projects",
-            `${workspace.projects.filter((p) => p.kind === "library").length} image libraries`,
-            FolderOpen,
-          ],
-          [
-            studios.reduce((n, p) => n + p.galleries.length, 0),
-            "Device galleries",
-            `${studios.reduce((n, p) => n + p.cardCount, 0)} cards across your listings`,
-            Layers,
-          ],
-          [
-            studios.reduce((n, p) => n + p.completeLocales, 0),
-            "Complete asset sets",
-            `Of ${studios.reduce((n, p) => n + p.locales.length, 0)} configured language sets`,
-            CheckCheck,
-          ],
-          [
-            studios.reduce((n, p) => n + p.totals.exports, 0),
-            "Exports present",
-            "Based on current gallery files",
-            Download,
-          ],
-        ]}
       />
       <Tabs
         value={filter}
@@ -375,7 +287,10 @@ export function WorkspaceOverview({
           className="mt-0 space-y-4"
           aria-label="Projects"
         >
-          <p className="text-xs text-muted-foreground">
+          <p
+            role="status"
+            className={query ? "text-xs text-muted-foreground" : "sr-only"}
+          >
             {projects.length} {projects.length === 1 ? "project" : "projects"}
             {query ? ` matching “${query}”` : ""}
           </p>
@@ -421,11 +336,6 @@ export function WorkspaceOverview({
           )}
         </TabsContent>
       </Tabs>
-      <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
-        Complete asset sets have their words, captures and exports present (and
-        layout maps where callouts need them). Open a project's Review to see
-        what still needs fixing.
-      </p>
     </div>
   );
 }

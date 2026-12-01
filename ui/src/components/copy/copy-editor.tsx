@@ -133,25 +133,12 @@ export function CopyEditor({
               e.preventDefault();
           }}
         >
-          <SaveBar
-            draft={draft}
-            dirty={dirty}
-            locale={locale}
-            onPreview={preview ? openPreview : undefined}
-          />
           {draft.conflict && (
             <ConflictNotice
               onResolve={(keep) => session.resolve(locale, keep)}
             />
           )}
           {draft.error && <ErrorNotice message={draft.error} />}
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Use{" "}
-            <code className="rounded bg-muted px-1 py-0.5">*highlight*</code>,{" "}
-            <code className="rounded bg-muted px-1 py-0.5">~old~</code> or{" "}
-            <code className="rounded bg-muted px-1 py-0.5">[new]</code>. Enter
-            adds a line break.
-          </p>
           <CopyFilters
             query={query}
             onQuery={setQuery}
@@ -159,10 +146,25 @@ export function CopyEditor({
             onMissing={setMissing}
             keys={keys}
             onJump={jump}
-          />
-          <p role="status" className="text-xs text-muted-foreground">
-            {count} {count === 1 ? "field" : "fields"} · {language(locale)}
-          </p>
+          >
+            <SaveBar
+              draft={draft}
+              dirty={dirty}
+              locale={locale}
+              onPreview={preview ? openPreview : undefined}
+            />
+          </CopyFilters>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1 text-xs text-muted-foreground">
+            <p role="status" className={query || missing ? undefined : "sr-only"}>
+              {count} {count === 1 ? "field" : "fields"} · {language(locale)}
+            </p>
+            <p className="leading-relaxed">
+              <code className="rounded bg-muted px-1 py-0.5">*highlight*</code>,{" "}
+              <code className="rounded bg-muted px-1 py-0.5">~old~</code>,{" "}
+              <code className="rounded bg-muted px-1 py-0.5">[new]</code>; Enter
+              adds a line break.
+            </p>
+          </div>
           {rows.map(({ key, fields }, i) => (
             <CopyCard
               key={key}

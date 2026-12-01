@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { ArrowRight, Image, Languages, Type } from "lucide-react";
+import { Image, Languages, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EmptyState, SearchField, Status, type Tone } from "./common";
+import { EmptyState, SearchField, StatusDot, type Tone } from "./common";
 import { language } from "@/lib/format";
 import {
   copyCoverage,
@@ -76,38 +75,13 @@ export function LanguagesView({
     copyComplete = rows.filter(
       (row) => row.copy.translated === row.copy.total,
     ).length;
+  const counts: Record<Filter, number> = {
+    all: rows.length,
+    work: rows.filter((row) => !row.done).length,
+    complete: rows.filter((row) => row.done).length,
+  };
   return (
-    <div className="@container/languages space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <dl className="flex flex-wrap gap-x-8 gap-y-3">
-          {(
-            [
-              [model.locales.length, "Languages"],
-              [copyComplete, "Copy complete"],
-              [rows.filter((row) => row.done).length, "Ready to ship"],
-            ] as const
-          ).map(([n, label]) => (
-            <div key={label}>
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="text-2xl font-semibold tracking-tight tabular-nums">
-                {n}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <Button
-          onClick={() =>
-            route.go({
-              view: "copy",
-              locale: unfinished?.locale || model.reference,
-            })
-          }
-        >
-          <Type />
-          {unfinished ? "Continue translation" : "Review copy"}
-          <ArrowRight />
-        </Button>
-      </div>
+    <div className="@container/languages space-y-4">
       <Tabs
         value={filter}
         onValueChange={(value) => setFilter(value as Filter)}
@@ -118,17 +92,29 @@ export function LanguagesView({
             aria-label="Language filters"
             className="h-auto w-full @min-[28rem]/languages:w-fit"
           >
-            <TabsTrigger value="all" className="px-2 text-xs sm:text-sm">
-              All languages
-            </TabsTrigger>
-            <TabsTrigger value="work" className="px-2 text-xs sm:text-sm">
-              Needs work
-            </TabsTrigger>
-            <TabsTrigger value="complete" className="px-2 text-xs sm:text-sm">
-              Complete
-            </TabsTrigger>
+            {(
+              [
+                ["all", "All languages"],
+                ["work", "Needs work"],
+                ["complete", "Complete"],
+              ] as const
+            ).map(([value, label]) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="gap-1.5 px-2.5 text-xs sm:text-sm"
+              >
+                {label}
+                <span
+                  aria-hidden
+                  className="text-xs font-normal text-muted-foreground tabular-nums @max-[28rem]/languages:hidden"
+                >
+                  {counts[value]}
+                </span>
+              </TabsTrigger>
+            ))}
           </TabsList>
-          <div className="w-full @min-[50rem]/languages:max-w-xs">
+          <div className="w-full @min-[50rem]/languages:max-w-64">
             <SearchField
               label="Search languages"
               value={query}
@@ -136,12 +122,27 @@ export function LanguagesView({
               placeholder="Find a language…"
             />
           </div>
-          <span
-            className="text-xs text-muted-foreground @min-[50rem]/languages:ml-auto"
-            role="status"
-          >
+          <span className="sr-only" role="status">
             {visible.length} of {model.locales.length} languages
           </span>
+          <Button
+            variant="outline"
+            className="@min-[50rem]/languages:ml-auto"
+            title={
+              copyComplete === rows.length
+                ? "Every language has all its words"
+                : `${rows.length - copyComplete} languages still need words`
+            }
+            onClick={() =>
+              route.go({
+                view: "copy",
+                locale: unfinished?.locale || model.reference,
+              })
+            }
+          >
+            <Type />
+            {unfinished ? "Continue translation" : "Review copy"}
+          </Button>
         </div>
         <TabsContent keepMounted value={filter} className="mt-0">
           {visible.length ? (
@@ -176,9 +177,8 @@ export function LanguagesView({
         </TabsContent>
       </Tabs>
       <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
-        Copy counts include unsaved words. Captures, layout maps and exports
-        count the files on disk; a complete language still needs a look before
-        publishing.
+        Words include unsaved edits; captures, layout maps and exports count
+        the files on disk.
       </p>
     </div>
   );
@@ -195,89 +195,105 @@ function LanguageRow({
 }) {
   const { locale, copy, saved, status } = row,
     name = language(locale);
-  const counts: [string, number, number][] = saved
-    ? [
-        ["Captures", saved.captures, saved.expectedCaptures],
-        // Only captures with callouts need a layout map.
-        ...(saved.expectedLayouts ? [["Layout maps", saved.layouts, saved.expectedLayouts] as [string, number, number]] : []),
-        ["Exports", saved.exports, saved.expectedExports],
-      ]
-    : [];
+  const counts: [string, number, number][] = [
+    ["Words", copy.translated, copy.total],
+    ...(saved
+      ? ([
+          ["Captures", saved.captures, saved.expectedCaptures],
+          // Only captures with callouts need a layout map.
+          ...(saved.expectedLayouts
+            ? [["Layout maps", saved.layouts, saved.expectedLayouts]]
+            : []),
+          ["Exports", saved.exports, saved.expectedExports],
+        ] as [string, number, number][])
+      : []),
+  ];
   return (
     <li
-      className="language-row grid items-center gap-x-6 gap-y-3 p-4 @min-[52rem]/languages:grid-cols-[minmax(11rem,1fr)_8.5rem_11rem_minmax(13rem,1.2fr)_auto]"
+      className="language-row grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2.5 px-4 py-3 transition-colors hover:bg-muted/40 @min-[52rem]/languages:grid-cols-[minmax(12rem,1fr)_9.5rem_minmax(16rem,1.6fr)_auto]"
       data-locale={locale}
       aria-label={name}
     >
       <div className="flex min-w-0 items-center gap-3">
         <span
           aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-muted-foreground"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background font-mono text-[11px] font-medium text-muted-foreground"
         >
           {locale.split("-")[0].toUpperCase()}
         </span>
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{name}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="font-mono text-[11px] text-muted-foreground">
             {locale}
             {locale === reference ? " · reference" : ""}
           </p>
         </div>
       </div>
-      <div>
-        <Status tone={status[1]}>
-          {locale === reference && status[1] === "success"
-            ? "Reference"
-            : status[0]}
-        </Status>
-      </div>
-      <div className="space-y-1.5">
-        <p className="text-xs tabular-nums">
-          <span className="font-medium">
-            {copy.translated} / {copy.total}
-          </span>
-          <span className="text-muted-foreground"> copy fields</span>
-        </p>
-        <Progress
-          value={copy.total ? (copy.translated / copy.total) * 100 : 100}
-          className="h-1"
-          aria-label={`${name} copy`}
-        />
-      </div>
-      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
-        {counts.map(([label, n, total]) => (
-          <div key={label} className="flex gap-1">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd
-              className={
-                n < total
-                  ? "font-medium text-amber-700 dark:text-amber-300"
-                  : undefined
-              }
-            >
-              {n}/{total}
-            </dd>
-          </div>
-        ))}
+      <StatusDot
+        tone={status[1]}
+        className="col-span-2 text-foreground/80 @min-[52rem]/languages:col-span-1"
+      >
+        {locale === reference && status[1] === "success"
+          ? "Reference"
+          : status[0]}
+      </StatusDot>
+      <dl className="col-span-2 flex flex-wrap gap-x-5 gap-y-1.5 text-xs tabular-nums @min-[52rem]/languages:col-span-1">
+        {counts.map(([label, n, total]) => {
+          const short = n < total;
+          return (
+            <div key={label} className="min-w-16 space-y-1">
+              <div className="flex gap-1">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd
+                  className={
+                    short
+                      ? "font-medium text-amber-700 dark:text-amber-300"
+                      : "font-medium"
+                  }
+                >
+                  {n}
+                  <span className="font-normal text-muted-foreground">
+                    /{total}
+                  </span>
+                  {label === "Words" && (
+                    <span className="sr-only">
+                      {` ${copy.translated} / ${copy.total} copy fields`}
+                    </span>
+                  )}
+                </dd>
+              </div>
+              <div
+                aria-hidden
+                className={`h-0.5 overflow-hidden rounded-full bg-muted ${short ? "" : "invisible"}`}
+              >
+                <div
+                  className="h-full bg-amber-500"
+                  style={{ width: `${total ? (n / total) * 100 : 100}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
       </dl>
-      <div className="flex items-center gap-2 @min-[52rem]/languages:justify-end">
+      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @min-[52rem]/languages:col-start-4">
         <Button
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           aria-label={`View ${name} gallery`}
+          title="Gallery"
+          className="text-muted-foreground"
           onClick={() => route.go({ view: "gallery", locale, card: null })}
         >
           <Image />
-          Gallery
         </Button>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           aria-label={`Edit ${name} copy`}
           onClick={() => route.go({ view: "copy", locale })}
         >
           <Type />
-          Edit copy
+          Edit words
         </Button>
       </div>
     </li>

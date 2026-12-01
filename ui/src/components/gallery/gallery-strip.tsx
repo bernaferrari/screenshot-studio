@@ -253,7 +253,7 @@ const PreviewCard = memo(function PreviewCard({
     ) : state?.status === "failed" ? (
       <Status tone="danger">Preview unavailable</Status>
     ) : !report ? (
-      <span className="text-muted-foreground/80">Rendering…</span>
+      <span className="sr-only">Rendering…</span>
     ) : (
       <>
         {problems}
