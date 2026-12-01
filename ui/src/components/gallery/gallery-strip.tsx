@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Crop, Maximize2 } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { IconButton, Status } from "@/components/common";
 import { useMediaViewer } from "@/components/viewer/media-viewer";
 import { language, position, pretty } from "@/lib/format";
@@ -107,7 +107,7 @@ export function GalleryStrip(props: StripProps) {
       data-joined={joined}
       data-preview-source={source}
     >
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b px-3 py-1 [.border-b]:pb-1">
         <div className="flex items-center gap-2 text-sm">
           <span className="font-medium">{label}</span>
           <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
@@ -137,6 +137,7 @@ export function GalleryStrip(props: StripProps) {
       </CardHeader>
       <CardContent className="min-w-0 p-0">
         <ScrollArea
+          orientation="horizontal"
           ref={scroll}
           className="gallery-scroll w-full"
           onScrollCapture={update}
@@ -153,7 +154,7 @@ export function GalleryStrip(props: StripProps) {
         >
           <div
             className={cn(
-              "flex w-max items-start p-5",
+              "flex w-max items-start p-2 sm:p-3",
               joined ? "gap-0" : "gap-4",
             )}
           >
@@ -161,7 +162,6 @@ export function GalleryStrip(props: StripProps) {
               <PreviewCard key={index} {...props} card={card} index={index} />
             ))}
           </div>
-          <ScrollBar orientation="horizontal" />
         </ScrollArea>
       </CardContent>
     </Card>

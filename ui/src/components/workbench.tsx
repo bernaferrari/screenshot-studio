@@ -67,7 +67,7 @@ export function Workbench({
     return `${route.base}?${query}`;
   };
   return (
-    <div className="@container/workbench space-y-6">
+    <div className="@container/workbench space-y-3">
       <ProjectHeader
         summary={summary}
         model={model}

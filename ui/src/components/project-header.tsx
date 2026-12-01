@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { ChartNoAxesColumn } from "lucide-react";
+import { Button } from "./ui/button";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -101,6 +103,8 @@ export function ProjectHeader({
   actions: ProjectActions;
   children: ReactNode;
 }) {
+  const [details, setDetails] = useState(false);
+  const detailId = useId();
   const now = useNow(),
     name = summary?.name || model.config.app || "Project",
     totals = summary?.totals,
@@ -108,101 +112,122 @@ export function ProjectHeader({
     issues = counts.errors + counts.warnings;
   const reviewURL = `${route.base}?view=review`;
   return (
-    <header className="space-y-5 border-b">
-      <div className="flex items-start gap-4">
+    <header className="grid items-center gap-x-4 gap-y-2 border-b @min-[48rem]/workbench:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div className="flex min-w-0 items-center gap-3">
         <ProjectAvatar
           project={{ name, icon: summary?.icon }}
-          className="size-12 rounded-xl text-lg"
+          className="size-9 rounded-lg text-sm"
         />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">
+          <h1 className="truncate text-xl font-semibold tracking-tight">
             {name}
           </h1>
-          {summary && (
-            <button
-              type="button"
-              title="Copy the project folder"
-              onClick={() =>
-                copyText(summary.root)
-                  .then(() => toast.success("Project folder copied"))
-                  .catch(() => toast.error("Clipboard access is unavailable."))
-              }
-              className="mt-0.5 block max-w-full truncate rounded font-mono text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {summary.displayRoot}
-            </button>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <LiveIndicator state={live} />
-          {summary && <ProjectMenu project={summary} actions={actions} />}
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-3 @min-[40rem]/workbench:flex @min-[40rem]/workbench:flex-wrap">
-        <Stat label="Cards">
-          {summary ? summary.cardCount : "–"}{" "}
-          <span className="font-normal text-muted-foreground">
-            in {plural(galleries, "gallery", "galleries")}
-          </span>
-        </Stat>
-        <Stat
-          label="Languages"
-          tone={
-            summary && summary.completeLocales === summary.locales.length
-              ? "success"
-              : undefined
-          }
+      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @min-[48rem]/workbench:col-start-3">
+        <LiveIndicator state={live} />
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Project details"
+          title="Project details"
+          aria-controls={detailId}
+          aria-expanded={details}
+          onClick={() => setDetails(!details)}
         >
-          {summary
-            ? `${summary.completeLocales} / ${summary.locales.length}`
-            : model.locales.length}{" "}
-          <span className="font-normal text-muted-foreground">complete</span>
-        </Stat>
-        {totals && (
-          <Stat
-            label="Captures"
-            tone={
-              totals.captures < totals.expectedCaptures ? "warning" : undefined
+          <ChartNoAxesColumn />
+        </Button>
+        {summary && <ProjectMenu project={summary} actions={actions} />}
+      </div>
+      <div className="col-span-2 @min-[48rem]/workbench:col-span-1 @min-[48rem]/workbench:col-start-2 @min-[48rem]/workbench:row-start-1">
+        {children}
+      </div>
+      <div
+        id={detailId}
+        hidden={!details}
+        className="col-span-full space-y-3 border-t py-3"
+      >
+        {summary && (
+          <button
+            type="button"
+            title="Copy the project folder"
+            onClick={() =>
+              copyText(summary.root)
+                .then(() => toast.success("Project folder copied"))
+                .catch(() => toast.error("Clipboard access is unavailable."))
             }
+            className="mt-0.5 block max-w-full truncate rounded font-mono text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {totals.captures} / {totals.expectedCaptures}
-          </Stat>
+            {summary.displayRoot}
+          </button>
         )}
-        {totals && (
-          <Stat
-            label="Exports"
-            tone={
-              totals.exports < totals.expectedExports ? "warning" : undefined
-            }
-          >
-            {totals.exports} / {totals.expectedExports}{" "}
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 @min-[40rem]/workbench:flex @min-[40rem]/workbench:flex-wrap">
+          <Stat label="Cards">
+            {summary ? summary.cardCount : "–"}{" "}
             <span className="font-normal text-muted-foreground">
-              · {summary?.lastExport ? ago(summary.lastExport, now) : "never"}
+              in {plural(galleries, "gallery", "galleries")}
             </span>
           </Stat>
-        )}
-        <Stat
-          label="To fix"
-          tone={counts.errors ? "danger" : issues ? "warning" : "success"}
-        >
-          <Link
-            to={reviewURL}
-            className="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          <Stat
+            label="Languages"
+            tone={
+              summary && summary.completeLocales === summary.locales.length
+                ? "success"
+                : undefined
+            }
           >
-            {reviewing && !issues && !counts.notes
-              ? "Checking…"
-              : issues
-                ? [
-                    counts.errors && plural(counts.errors, "error"),
-                    counts.warnings && plural(counts.warnings, "warning"),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : "Nothing"}
-          </Link>
-        </Stat>
-      </dl>
-      {children}
+            {summary
+              ? `${summary.completeLocales} / ${summary.locales.length}`
+              : model.locales.length}{" "}
+            <span className="font-normal text-muted-foreground">complete</span>
+          </Stat>
+          {totals && (
+            <Stat
+              label="Captures"
+              tone={
+                totals.captures < totals.expectedCaptures
+                  ? "warning"
+                  : undefined
+              }
+            >
+              {totals.captures} / {totals.expectedCaptures}
+            </Stat>
+          )}
+          {totals && (
+            <Stat
+              label="Exports"
+              tone={
+                totals.exports < totals.expectedExports ? "warning" : undefined
+              }
+            >
+              {totals.exports} / {totals.expectedExports}{" "}
+              <span className="font-normal text-muted-foreground">
+                · {summary?.lastExport ? ago(summary.lastExport, now) : "never"}
+              </span>
+            </Stat>
+          )}
+          <Stat
+            label="To fix"
+            tone={counts.errors ? "danger" : issues ? "warning" : "success"}
+          >
+            <Link
+              to={reviewURL}
+              className="rounded underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {reviewing && !issues && !counts.notes
+                ? "Checking…"
+                : issues
+                  ? [
+                      counts.errors && plural(counts.errors, "error"),
+                      counts.warnings && plural(counts.warnings, "warning"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "Nothing"}
+            </Link>
+          </Stat>
+        </dl>
+      </div>
     </header>
   );
 }

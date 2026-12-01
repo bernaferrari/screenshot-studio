@@ -1,3 +1,4 @@
+/// <reference types="node" preserve="true" />
 /**
  * screenshot-studio: one command for everything. Run it in an app (or anywhere below one); every command finds the
  * app's store-listing/ from there, or from `--listing <path>`.
@@ -125,7 +126,11 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 // The library, for tools and tests: `require('screenshot-studio')`.
-export {exportListing, formatSummary, mergeReport} from '../node/export';
+export type * from '../core/types';
+export type {ExportOptions, ExportResult, ExportedCard, LocaleTally} from '../node/export';
+export type {CheckResult, Issue} from '../node/check';
+export {mergeReport} from '../node/export-report';
+export {exportListing, formatSummary} from '../node/export';
 export {recapture, bootEmulator, tourFile, usableAvds} from '../node/recapture';
 export {runTour} from '../node/capture/tour';
 export {appleLanguage} from '../node/capture/simulator';

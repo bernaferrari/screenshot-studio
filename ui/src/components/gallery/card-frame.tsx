@@ -58,8 +58,22 @@ export function CardFrame({
     ),
     [failed, setFailed] = useState(false),
     [poster, setPoster] = useState<string | null>(locale),
+    container = useRef<HTMLDivElement>(null),
+    [inView, setInView] = useState(false),
     state = useRef(onState);
   state.current = onState;
+
+  // Each live frame is a separate renderer. Start it as the card approaches
+  // the viewport, then keep it mounted so scrolling back preserves its state.
+  useEffect(() => {
+    const node = container.current;
+    if (!node || inView || source !== "live") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setInView(true);
+    }, { root: node.closest('[data-slot="scroll-area-viewport"]'), rootMargin: "160px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [inView, source]);
 
   useEffect(() => {
     setFrames((old) =>
@@ -95,6 +109,7 @@ export function CardFrame({
         className,
       )}
       style={{ width, height }}
+      ref={container}
       data-card-frame={source}
     >
       {source === "exported" ? (
@@ -130,7 +145,7 @@ export function CardFrame({
               }
             />
           )}
-          {frames.map((frame, i) => (
+          {inView && frames.map((frame, i) => (
             <LiveFrame
               key={frame.revision}
               src={previewURL(model, locale, kind, index, frame.revision)}

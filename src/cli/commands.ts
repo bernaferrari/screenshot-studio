@@ -70,7 +70,7 @@ export const HELP: Record<string, CommandHelp> = {
       ['--card <feature|index>', 'Only this card: its feature name (with --gallery), or its index from 0; quick while editing'],
       ['--strict', 'Fail on any warning, and on languages still borrowing the reference\'s words, captures or callout places'],
       ['--fastlane', 'Also write fastlane\'s folders (Play, App Store) and F-Droid metadata'],
-      ['--prune', 'Delete images no card writes any more, instead of warning about them'],
+      ['--prune', 'Delete unchanged images recorded by a previous export that are no longer generated'],
       ['--jobs <n>', 'Cards rendered at once (default: up to 4)'],
       ['--json', 'The result as JSON: every file written, its notes and the warnings'],
       LISTING,

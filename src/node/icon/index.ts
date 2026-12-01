@@ -23,7 +23,7 @@ export {importVector, vectorToSvg} from './vector';
 export type {IconOptions, IconResult, IconSpec} from './types';
 
 const USAGE = `Usage:
-  npx screenshot-studio icons [store-listing/brand/icon.json]   draw every icon icon.json lists
+  npx screenshot-studio icons [store-listing/brand/icon.json]   draw assets/icon.svg and the outputs in icon.json
   npx screenshot-studio icons --import drawable.xml             print an Android vector drawable as a 108 x 108 SVG layer`;
 
 export async function run(argv: string[]): Promise<number> {

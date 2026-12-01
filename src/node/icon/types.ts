@@ -38,7 +38,7 @@ export interface IconJob {
 export type IconSpec = IconJob & {icons?: IconJob[]};
 
 export interface IconOptions {
-  /** brand/icon.json (default: <listing>/brand/icon.json). Target paths in it are from the repository root, two folders up. */
+  /** brand/icon.json (default: <listing>/brand/icon.json). Target paths in it are relative to the project that contains the spec. */
   spec?: string;
   /** The store-listing folder (default: the one this studio copy lives in). */
   listing?: string;

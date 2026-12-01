@@ -6,8 +6,9 @@ import { cn } from "cn"
 function ScrollArea({
   className,
   children,
+  orientation = "vertical",
   ...props
-}: ScrollAreaPrimitive.Root.Props) {
+}: ScrollAreaPrimitive.Root.Props & { orientation?: "horizontal" | "vertical" }) {
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
@@ -16,12 +17,14 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
+        style={orientation === "horizontal"
+          ? {overflowX: "auto", overflowY: "hidden"}
+          : {overflowX: "hidden", overflowY: "auto", maxHeight: "inherit"}}
         className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1"
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
-      <ScrollAreaPrimitive.Corner />
+      <ScrollBar orientation={orientation} />
     </ScrollAreaPrimitive.Root>
   )
 }
@@ -50,4 +53,4 @@ function ScrollBar({
   )
 }
 
-export { ScrollArea, ScrollBar }
+export { ScrollArea }

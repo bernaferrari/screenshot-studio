@@ -62,23 +62,28 @@ export function Choice({
   value,
   onChange,
   items,
+  selectedLabel,
   className,
 }: {
   label: string;
   value: string;
   onChange(value: string): void;
   items: ChoiceItem[];
+  selectedLabel?: string;
   className?: string;
 }) {
   return (
     <Select
+      items={items}
       value={value}
       onValueChange={(next) => {
         if (next != null) onChange(next);
       }}
     >
       <SelectTrigger aria-label={label} className={className}>
-        <SelectValue />
+        <SelectValue>
+          {selectedLabel && <span className="truncate">{selectedLabel}</span>}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {items.map((item) => (

@@ -35,6 +35,10 @@ One gallery in one language, live from the source files or as exported. **Joined
 
 **Inspect a card** by clicking it. The inspector shows the card's words in the current language, editable beside the reference (**Save words** or Cmd/Ctrl+Enter writes that language's `copy.json`), what the live render and the last export noticed about it, its captures and callouts, its layout words and output file, and its `gallery.json` entry. ← and → move between cards, Esc closes it. **Open in viewer** shows the card full size.
 
+The default gallery preview fits the window. Moving the size slider saves your preferred height.
+
+**Project details** opens the coverage counts and project folder. On narrow screens, **View options** opens the preview source, store preview, joined view and size controls.
+
 **Store preview** shows the gallery as a Google Play store page: the app's icon and name, the cards at the store's thumbnail size on a phone-width page (tablet galleries on a tablet-width one), and with its `developer` under the name and its short description, from `<locale>/listing.json`. Judge legibility here: if a headline is hard to read at this size, it's hard to read in the store.
 
 <p align="center">

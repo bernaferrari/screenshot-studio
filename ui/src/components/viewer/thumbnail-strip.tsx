@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { Check, ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import type { MediaItem } from "@/lib/media";
 
 const smooth = (): ScrollBehavior =>
@@ -34,6 +34,7 @@ export const ThumbnailStrip = memo(function ThumbnailStrip({
   }, [index]);
   return (
     <ScrollArea
+      orientation="horizontal"
       ref={strip}
       className="w-full border-t border-white/10"
     >
@@ -48,7 +49,6 @@ export const ThumbnailStrip = memo(function ThumbnailStrip({
           />
         ))}
       </div>
-      <ScrollBar orientation="horizontal" />
     </ScrollArea>
   );
 });

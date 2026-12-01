@@ -46,7 +46,13 @@ for (const file of ['preview.html', 'studio.css', 'layouts.css']) fs.copyFileSyn
 fs.copyFileSync(path.join(root, 'src/core/types.d.ts'), path.join(out, 'types.d.ts'));
 // The helpers' types, for themes that import screenshot-studio/shapes (emitted by tsconfig.shapes.json).
 const shapesTypes = path.join(root, '.shapes-types/renderer/shapes.d.ts');
-fs.writeFileSync(path.join(out, 'shapes.d.ts'), fs.readFileSync(shapesTypes, 'utf8').replace(/(["'])\.\.\/core\/types(\.js)?\1/g, "'./types'"));
+fs.writeFileSync(path.join(out, 'shapes.d.ts'), fs.readFileSync(shapesTypes, 'utf8').replace(/(["'])\.\.\/core\/types(\.js)?\1/g, "'./types.js'"));
+// The Node bundle is CommonJS. Keep its declaration tree in a matching package scope
+// so both NodeNext and bundler consumers resolve the emitted relative imports.
+const declarations = path.join(out, 'declarations');
+fs.cpSync(path.join(root, '.shapes-types'), declarations, {recursive: true});
+fs.copyFileSync(path.join(root, 'src/core/types.d.ts'), path.join(declarations, 'core/types.d.ts'));
+fs.writeFileSync(path.join(declarations, 'package.json'), JSON.stringify({type: 'commonjs'}));
 fs.cpSync(path.join(root, 'schemas'), path.join(out, 'schemas'), {recursive: true});
 
 console.log(`studio/ built: ${fs.readdirSync(out).sort().join(', ')}`);

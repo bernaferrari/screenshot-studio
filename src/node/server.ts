@@ -64,9 +64,10 @@ export function serve(root: string, port = 0, {editable = false, workspace = nul
           let parent = path.dirname(file);
           while (!fs.existsSync(parent)) parent = path.dirname(parent);
           if (!inside(fs.realpathSync(allowedRoot), fs.realpathSync(parent))) { response.writeHead(403).end(); return; }
-          let body = '', bytes = 0;
-          for await (const chunk of request as AsyncIterable<Buffer>) { bytes += chunk.length; if (bytes > 1024 * 1024) { response.writeHead(413).end('Copy file is too large'); return; } body += chunk; }
-          const value: unknown = JSON.parse(body);
+          const chunks: Buffer[] = [];
+          let bytes = 0;
+          for await (const chunk of request as AsyncIterable<Buffer>) { bytes += chunk.length; if (bytes > 1024 * 1024) { response.writeHead(413).end('Copy file is too large'); return; } chunks.push(chunk); }
+          const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           if (!value || typeof value !== 'object' || Array.isArray(value)) {
             response.writeHead(400, {'Content-Type': 'application/json'}).end(JSON.stringify({error: 'Expected a JSON object.'})); return;
           }

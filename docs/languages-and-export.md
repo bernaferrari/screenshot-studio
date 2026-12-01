@@ -38,12 +38,14 @@ It writes `<locale>/<gallery>/NN-feature.jpg` (or each card's `file`), a contact
 |---|---|
 | `--locale`, `--gallery`, `--card` | Only that language, gallery or card; `--card` takes the card's feature name (with `--gallery`) or its index from 0 |
 | `--strict` | Warnings fail the export |
-| `--prune` | Deletes images no card writes any more, instead of warning about them |
+| `--prune` | Deletes previously generated images that are obsolete and still match their recorded contents |
 | `--fastlane` | Writes fastlane metadata (below) |
 | `--jobs` | How many cards render at once, each in a browser of its own (default: up to 4, one per CPU). The images and the order of the output are the same at any number |
 | `--json` | Prints every file written, each card's notes, the warnings and the per-language tally as JSON |
 
-Every export also writes `export-report.json` beside `gallery.json`: the same result, with when it finished and which options it ran with. The editor's Review reads it. An export of some languages, one gallery or one card replaces only what it rendered there (and marks the report `partial`), so the rest of the last full export stays in review.
+Every export also writes `export-report.json` beside `gallery.json`: the same result, with when it finished and which options it ran with. The editor's Review reads it. An export of some languages, one gallery or one card replaces only what it rendered there (and marks the report `partial`), so the rest of the last full export stays in review. A failed attempt is recorded separately when a successful report already exists.
+
+Each locale keeps its generated image paths and content hashes in `.studio-outputs.json`. A complete export of that locale checks for retired outputs. Images created with an older studio version enter the record when you next render them.
 
 **It fails when:**
 - a font doesn't load on a card with copy;
@@ -54,7 +56,7 @@ Every export also writes `export-report.json` beside `gallery.json`: the same re
 
 **It warns, and `--strict` fails, when:**
 - a headline line or supporting line leaves one or two words on a short last line (under a third of the longest line) even after balancing and that last bit of shrinking: reword or shorten it, since it reads as a mistake at thumbnail size. A line break the copy asks for (`\n`, kept by `white-space: pre-line`) is the writer's and never counts;
-- a gallery folder holds images no card writes any more (delete them, or export with `--prune`);
+- a previously generated image is unchanged and no longer configured (delete them, or export with `--prune`);
 - a continuous background breaks between cards;
 - text is hard to read against what's behind it: every headline run, supporting line, label, name banner and layer in front is measured against the pixels under it, and its worst tenth must reach 3:1 contrast, WCAG's bar for large text (art, stripes or a layer running behind words are the usual cause). Text under 30% opacity, or marked `aria-hidden`, is decoration and isn't measured;
 - `listing.json` is over Play's limits: title 30, short description 80, full description 4,000 characters;

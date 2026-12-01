@@ -450,3 +450,23 @@ test('review matches stale warnings with --prune suffix and uses store-aware lis
   const limit = review.issues.find(i => i.file === 'en-US/listing.json');
   assert.match(limit.fix, /App Store/);
 });
+
+test('copy saves preserve a UTF-8 character split across request chunks', async t => {
+  const f = fixture(t), root = f.app('Unicode');
+  const server = await serve(root, 0, {editable: true});
+  t.after(() => server.close());
+  const value = {home: {title: '日本語 🗾'}};
+  const bytes = Buffer.from(JSON.stringify(value));
+  const split = bytes.indexOf(Buffer.from('日')) + 1;
+  const url = `http://127.0.0.1:${server.address().port}/store-listing/de-DE/copy.json`;
+  const status = await new Promise((resolve, reject) => {
+    const request = require('node:http').request(url, {method: 'PUT'}, response => {
+      response.resume();
+      response.on('end', () => resolve(response.statusCode));
+    });
+    request.on('error', reject);
+    request.write(bytes.subarray(0, split), () => setTimeout(() => request.end(bytes.subarray(split)), 20));
+  });
+  assert.equal(status, 204);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'store-listing/de-DE/copy.json'))), value);
+});

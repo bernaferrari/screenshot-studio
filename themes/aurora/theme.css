@@ -30,6 +30,9 @@
 
 body,.campaign{background:var(--background);color:var(--foreground);font-family:Aurora,var(--script-font),sans-serif}
 
+/* On the short feature graphic, the curtains pass directly behind the app name. */
+.feature .shader{opacity:.85}
+
 /* Copy at the top, its first letter exactly where the device below starts. */
 header{z-index:5}
 h1{font-size:110px;line-height:1.02;letter-spacing:-.02em;word-spacing:.05em;font-weight:740;font-variation-settings:'opsz' 144,'ROND' 60;

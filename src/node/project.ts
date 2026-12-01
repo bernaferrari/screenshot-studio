@@ -1,5 +1,6 @@
 /** Finding and reading an app's store-listing folder: the one place every command loads it from. */
 import fs from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import type {Copy, Galleries, Profiles, StudioConfig} from '../core/types';
 import {withoutMeta} from '../core/gallery';
@@ -19,6 +20,16 @@ export function readJson<T>(file: string, fallback?: T): T {
 export function writeJson(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+export function atomicJson(file: string, value: unknown): void {
+  const temp = file + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n');
+    fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, {force: true});
+  }
 }
 
 export interface ListingFiles {

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Image } from "lucide-react";
 import {
   Sheet,
@@ -9,7 +9,7 @@ import {
 import { CalloutPicker } from "@/components/callout/callout-picker";
 import { EmptyState } from "@/components/common";
 import { useMediaViewer } from "@/components/viewer/media-viewer";
-import { plural, pretty } from "@/lib/format";
+import { pretty } from "@/lib/format";
 import { useMediaQuery, useStoredNumber } from "@/lib/hooks";
 import { artworkMedia } from "@/lib/media";
 import {
@@ -61,9 +61,11 @@ export function GalleryView({
         : model.reference,
     cards = kind ? cardsFor(model.galleries, kind) : [],
     card = route.card !== null && route.card < cards.length ? route.card : null,
+    gallery = useRef<HTMLDivElement>(null),
+    [fitHeight, setFitHeight] = useState(440),
     [height, setHeight] = useStoredNumber(
       "studio-preview-height",
-      440,
+      fitHeight,
       240,
       760,
     ),
@@ -74,6 +76,28 @@ export function GalleryView({
     strips = useRef(new Map<string, Strip>()),
     wide = useMediaQuery("(min-width: 1280px)"),
     openViewer = useMediaViewer();
+
+  // Leave room for the actual toolbar, captions and workspace padding. The
+  // measured height is the default until the user chooses a size with the slider.
+  useLayoutEffect(() => {
+    const content = gallery.current?.closest("main");
+    if (!content || !active || route.store || card !== null) return;
+    const fit = () => {
+      const frame = gallery.current?.querySelector(".editor-view:not([hidden]) [data-card-frame]");
+      if (!frame) return;
+      const chromeHeight = content.getBoundingClientRect().bottom + window.scrollY - frame.getBoundingClientRect().height;
+      const available = Math.floor((window.innerHeight - chromeHeight) / 20) * 20;
+      setFitHeight(Math.max(240, Math.min(440, available)));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(content);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [active, route.store, card, kind]);
 
   const onState = useCallback(
     (key: string, state: FrameState) =>
@@ -121,8 +145,7 @@ export function GalleryView({
       !!model.galleries[strip.kind] && model.locales.includes(strip.locale),
     KEPT_STRIPS,
   );
-  const profile = model.profiles[kind],
-    label = (type: string) => model.profiles[type]?.label || pretty(type),
+  const label = (type: string) => model.profiles[type]?.label || pretty(type),
     inspecting = card !== null;
   const inspector =
     card !== null ? (
@@ -154,7 +177,7 @@ export function GalleryView({
     ) : null;
 
   return (
-    <div className="@container/gallery space-y-4">
+    <div ref={gallery} className="@container/gallery space-y-1">
       <GalleryToolbar
         model={model}
         route={route}
@@ -201,18 +224,11 @@ export function GalleryView({
               states={states}
             />
           )}
-          <p className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>
-              {inspecting
-                ? "← → move between cards · Esc closes the inspector"
-                : "Click a card to inspect it. Real captures, live artwork."}
-            </span>
-            <span className="tabular-nums">
-              {profile.width.toLocaleString()} ×{" "}
-              {profile.height.toLocaleString()} px ·{" "}
-              {plural(model.locales.length, "language")}
-            </span>
-          </p>
+          {inspecting && (
+            <p className="text-xs text-muted-foreground">
+              ← → move between cards · Esc closes the inspector
+            </p>
+          )}
         </div>
         {inspecting && wide && (
           <aside

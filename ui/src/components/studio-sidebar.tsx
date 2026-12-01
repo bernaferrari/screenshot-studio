@@ -58,7 +58,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ProjectAvatar } from "./common";
-import { modifierKey } from "@/lib/format";
+import { modifierKey, plural } from "@/lib/format";
 import {
   editorURL,
   projectURL,
@@ -198,7 +198,7 @@ export function StudioSidebar({
                     tooltip={project.name}
                     className="pr-8"
                     isActive={
-                      route.id === project.id && project.kind !== "studio"
+                      route.id === project.id
                     }
                   >
                     <ProjectAvatar
@@ -211,7 +211,7 @@ export function StudioSidebar({
                     />
                     <span className="project-link-name">{project.name}</span>
                   </SidebarMenuButton>
-                  {project.kind === "studio" && (
+                  {project.kind === "studio" && (isMobile || route.id !== project.id || !route.editor) && (
                     <>
                       <CollapsibleTrigger
                         render={
@@ -272,7 +272,7 @@ export function StudioSidebar({
                   <span className="flex flex-1 flex-col text-left">
                     <span className="text-sm">Local workspace</span>
                     <span className="text-xs text-muted-foreground">
-                      {workspace.projects.length} connected projects
+                      {plural(workspace.projects.length, "connected project")}
                     </span>
                   </span>
                   <ChevronsUpDown className="ml-auto" />

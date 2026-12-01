@@ -25,6 +25,14 @@ npx screenshot-studio icons --import drawable.xml > store-listing/brand/foregrou
 
 ## Where icons go
 
+`icons` writes `assets/icon.svg` at the repository root for project pickers such as OpenCode and T3 Code. It uses the first icon when the config lists several. The badge uses the rounded launcher shape and embeds a small PNG if the vector is too large for OpenCode.
+
+For a custom spec, output paths start at the enclosing listing’s project, Git root, or package root (whichever is nearest). A standalone spec uses its folder, or the parent of a folder named `brand`.
+
+An existing SVG you maintain by hand is kept. To have Screenshot Studio write a custom shape or scale there, list `assets/icon.svg` in that icon's `files`.
+
+For a web app, add a favicon to `files` at the path your app uses. For example, a Flutter project can use `{"path": "web/favicon.png", "size": 32}`. The same command draws it from the same artwork.
+
 `brand/icon.json`, with paths from the repository root:
 
 ```json
@@ -32,7 +40,6 @@ npx screenshot-studio icons --import drawable.xml > store-listing/brand/foregrou
   "android": {"res": "app/src/main/res", "legacy": true},
   "files": [
     {"path": "store-listing/brand/icon.png", "size": 512, "shape": "square"},
-    {"path": "web/favicon.svg", "shape": "circle"},
     {"path": "desktop/AppIcon.ico", "shape": "rounded"},
     {"path": "desktop/AppIcon.icns", "shape": "rounded"},
     {"path": "ios/AppIcon.icon", "apple": {"Background": "background", "Mark": "foreground"}},

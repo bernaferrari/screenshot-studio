@@ -26,16 +26,16 @@ export function useStoredNumber(
   min: number,
   max: number,
 ): [number, (value: number) => void] {
-  const [value, setValue] = useState(() => {
+  const [value, setValue] = useState<number | null>(() => {
     try {
       const stored = Number(localStorage.getItem(key));
       return localStorage.getItem(key) !== null &&
         stored >= min &&
         stored <= max
         ? stored
-        : fallback;
+        : null;
     } catch {
-      return fallback;
+      return null;
     }
   });
   const update = useCallback(
@@ -49,7 +49,7 @@ export function useStoredNumber(
     },
     [key],
   );
-  return [value, update];
+  return [value ?? fallback, update];
 }
 
 /** Run `handler` on a keyboard shortcut anywhere in the page. */

@@ -165,9 +165,8 @@ async function setup(t) {
     store,
   };
 }
-const activeNav = (page) => page.locator(".workspace-project.current");
 async function view(page, name) {
-  await activeNav(page).getByRole("link", { name, exact: true }).click();
+  await page.getByRole("navigation", {name: "Project sections"}).getByRole("link", { name, exact: true }).click();
 }
 async function choice(page, label, option) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
@@ -951,6 +950,9 @@ test("a long gallery stays fitted and keeps controls visible on mobile and after
     { page, base, projects } = fixture;
   addViewerGallery(fixture, 8);
   await page.goto(base + projects[0].editorURL + "?view=gallery");
+  const lastCard = active(page).locator(".screenshot-card").last();
+  await active(page).locator(".screenshot-card iframe").first().waitFor();
+  assert.equal(await lastCard.locator("iframe").count(), 0);
   await active(page)
     .getByRole("button", { name: "Open Hello in image viewer", exact: true })
     .click();
@@ -1003,6 +1005,9 @@ test("a long gallery stays fitted and keeps controls visible on mobile and after
       b = strip.getBoundingClientRect();
     return a.x >= b.x - 1 && a.right <= b.right + 1;
   });
+  await page.keyboard.press("Escape");
+  await lastCard.scrollIntoViewIfNeeded();
+  await lastCard.locator("iframe.preview-ready").waitFor();
 });
 
 test("project filters use connected shadcn tab panels and fit narrow screens", async (t) => {
@@ -1179,6 +1184,20 @@ test("a listing opens in its editor, and project sections keep history and fit p
     b.y >= a.y + a.height,
     "reference should stack above the translation on a phone",
   );
+});
+
+test("the first card fits on a phone and secondary controls remain reachable", async t => {
+  const {page, projects, base} = await setup(t);
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto(base + projects[0].editorURL + "?source=exported");
+  const card = page.locator(".screenshot-card").first();
+  await card.waitFor();
+  assert((await card.boundingBox()).y < 380);
+  await page.getByRole("button", {name: "View options"}).click();
+  await page.getByRole("button", {name: "Store preview", exact: true}).click();
+  await page.getByRole("region", {name: /store page preview/i}).waitFor();
+  await page.getByRole("button", {name: "Project details"}).click();
+  await page.getByText("Captures", {exact: true}).first().waitFor();
 });
 
 test("the narrow gallery select switches devices and reuses the loaded gallery", async (t) => {
@@ -1579,4 +1598,54 @@ test('store preview adapts to App Store for iOS listings', async t => {
   const text = await store.textContent();
   assert.match(text, /Clean subtitle/);
   assert.match(text, /Get/);
+});
+
+test('device gallery tabs overflow only sideways and vertical wheel input scrolls the page', async t => {
+  const {page, projects, base, roots, write} = await setup(t);
+  const listing = path.join(roots[0], 'store-listing');
+  const profiles = JSON.parse(fs.readFileSync(path.join(listing, 'profiles.json')));
+  const galleries = JSON.parse(fs.readFileSync(path.join(listing, 'gallery.json')));
+  for (let i = 1; i <= 12; i++) {
+    profiles['device' + i] = {...profiles.phone, label: 'Test device ' + i};
+    galleries['device' + i] = galleries.tablet7;
+  }
+  write(path.join(listing, 'profiles.json'), profiles);
+  write(path.join(listing, 'gallery.json'), galleries);
+  // An explicitly enlarged preview makes the page tall enough to exercise wheel chaining.
+  await page.evaluate(() => localStorage.setItem("studio-preview-height", "760"));
+  await page.setViewportSize({width: 1366, height: 600});
+  await page.goto(base + projects[0].editorURL + '?source=exported');
+  const tabs = page.getByRole('tablist', {name: 'Device galleries'});
+  await tabs.waitFor();
+  const size = await tabs.evaluate(el => ({
+    width: el.clientWidth, contentWidth: el.scrollWidth, height: el.clientHeight, contentHeight: el.scrollHeight,
+  }));
+  assert(size.contentWidth > size.width);
+  assert.equal(size.contentHeight, size.height, 'the tabs have no vertical scroll range');
+  await tabs.hover();
+  await page.mouse.wheel(240, 0);
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[aria-label="Device galleries"]');
+    return row.scrollLeft > 0 && row.scrollTop === 0;
+  });
+  const before = (await tabs.boundingBox()).y;
+  await page.mouse.wheel(0, 160);
+  await page.waitForFunction(y => document.querySelector('[aria-label="Device galleries"]').getBoundingClientRect().top < y - 5, before);
+  await tabs.getByRole('tab', {name: /Test device 12/}).click();
+  assert.equal(new URL(page.url()).searchParams.get('kind'), 'device12');
+  await tabs.getByRole('tab', {name: /Phone/}).click();
+  assert.equal(new URL(page.url()).searchParams.get('kind'), 'phone');
+});
+
+test('the default Phone gallery and captions fit the window without vertical scrolling', async t => {
+  const {page, projects, base} = await setup(t);
+  await page.goto(base + projects[0].editorURL + '?source=exported');
+  const card = active(page).locator('.screenshot-card').first();
+  await card.waitFor();
+  for (const [width, height] of [[1366, 768], [390, 844], [320, 700]]) {
+    await page.setViewportSize({width, height});
+    await page.waitForFunction(() => document.documentElement.scrollHeight <= innerHeight);
+    const box = await card.boundingBox();
+    assert(box.y >= 0 && box.y + box.height <= height, 'the entire card and caption fit');
+  }
 });

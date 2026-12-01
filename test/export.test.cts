@@ -94,24 +94,35 @@ test('text that blends into what is behind it is a warning; the same card with r
   const flagged = decorated.warnings.filter(w => /hard to read/.test(w));
   assert.equal(flagged.length, 1, decorated.warnings.join('\n'));
   assert.doesNotMatch(flagged[0], /Deadline|Watch|page/);
+  fs.appendFileSync(path.join(listing, 'theme.css'), '\nheader,header *{background:white!important;-webkit-text-fill-color:white!important}\n');
+  const invisible = await exportListing({listing, gallery: 'phone', card: 0, strict: true, jobs: 1, log: () => {}});
+  assert.equal(invisible.ok, false);
+  assert.ok(invisible.warnings.some(w => w.includes('contrast 1.0:1')));
 });
 
 test('--depth draws devices in 3D: the 3d and tilt words turn it on, flat turns it off, and CSS sets it anywhere', {timeout: 180_000}, async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-depth-'));
-  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  const listing = path.join(root, 'store-listing');
-  fs.cpSync(path.join(__dirname, 'fixtures', 'golden'), listing, {recursive: true});
-  const theme = path.join(__dirname, '..', 'themes', 'starter');
-  for (const file of ['theme.css', 'theme.ts']) fs.copyFileSync(path.join(theme, file), path.join(listing, file));
-  const galleryFile = path.join(listing, 'gallery.json'), gallery = JSON.parse(fs.readFileSync(galleryFile, 'utf8'));
-  const css = fs.readFileSync(path.join(listing, 'theme.css'), 'utf8');
+  const {listing, write} = fixture(t);
+  // This comparison exercises the frame, pose and depth controls. The demo suite
+  // separately exports full-size themed 3D cards with headlines and callouts.
+  write('profiles.json', {phone: {width: 270, height: 480, captureWidth: 1080, captureHeight: 2340, frame: 'phone'}});
+  const raw = 'phone/01-home.png';
+  fs.mkdirSync(path.join(listing, 'en-US/raw/phone'), {recursive: true});
+  fs.copyFileSync(path.join(__dirname, 'fixtures/golden/en-US/raw', raw), path.join(listing, 'en-US/raw', raw));
+  const {serve} = require('../studio/studio.cjs');
+  const {chromium} = require('playwright');
+  const server = await serve(path.dirname(listing));
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport: {width: 270, height: 480}});
+  const preview = `http://127.0.0.1:${server.address().port}/store-listing/studio/preview.html?kind=phone&slide=0&locale=en-US`;
+  const css = '.campaign{background:white}.device{left:65px;top:68px;width:140px}';
   const render = async (layout, extraCss = '') => {
-    gallery.phone[0].layout = layout;
-    fs.writeFileSync(galleryFile, JSON.stringify(gallery));
+    write('gallery.json', {phone: [{feature: 'home', raw, layout}]});
     fs.writeFileSync(path.join(listing, 'theme.css'), css + extraCss);
-    const result = await exportListing({listing, locales: ['en-US'], gallery: 'phone', card: 0, jobs: 1, log: () => {}});
-    assert.equal(result.ok, true, result.error);
-    return fs.readFileSync(path.join(listing, result.cards[0].file));
+    const failed = page.waitForEvent('pageerror').then(error => { throw error; });
+    await Promise.race([page.goto(preview).then(() => page.locator('html[data-ready="true"]').waitFor()), failed]);
+    return page.screenshot();
   };
   const flat = await render('big');
   const deep = await render('big 3d');
@@ -282,4 +293,46 @@ test('--device-model draws a theme\'s own glTF device, with the capture on the p
   const missing = await render('\n.device{--depth:1;--device-model:"models/nope.glb"}\n');
   assert.equal(missing.ok, false);
   assert.match(missing.error, /device model models\/nope\.glb didn't load/);
+});
+
+test('prune retires only unchanged generated images, even after a warning-only run', async t => {
+  const {listing, write} = fixture(t);
+  const folder = path.join(listing, 'en-US/graphics');
+  const run = options => exportListing({listing, jobs: 1, log: () => {}, ...options});
+  const cards = ['kept', 'retired', 'edited'].map(feature => ({feature, file: `graphics/${feature}.png`}));
+  write('gallery.json', {phone: cards});
+  assert.equal((await run({})).ok, true);
+  fs.writeFileSync(path.join(folder, 'app-icon.png'), 'original artwork');
+  fs.writeFileSync(path.join(folder, 'edited.png'), 'retouched');
+  write('gallery.json', {phone: cards.slice(0, 1)});
+  const warnings = (await run({})).warnings;
+  assert.ok(warnings.some(w => w.includes('retired.png')));
+  assert.ok(warnings.every(w => !w.includes('edited.png') && !w.includes('app-icon.png')));
+  assert.equal((await run({prune: true})).ok, true);
+  assert.equal(fs.existsSync(path.join(folder, 'retired.png')), false);
+  assert.equal(fs.readFileSync(path.join(folder, 'edited.png'), 'utf8'), 'retouched');
+  assert.equal(fs.readFileSync(path.join(folder, 'app-icon.png'), 'utf8'), 'original artwork');
+});
+
+test('a failed selector keeps the successful inventory through the next partial run', async t => {
+  const {listing} = fixture(t);
+  const run = options => exportListing({listing, jobs: 1, log: () => {}, ...options});
+  const report = () => JSON.parse(fs.readFileSync(path.join(listing, 'export-report.json')));
+  const baseline = await run({});
+  assert.equal(baseline.ok, true);
+  assert.equal((await run({gallery: 'phoen'})).ok, false);
+  assert.deepEqual(report().cards, baseline.cards);
+  assert.match(report().lastAttempt.error, /Unknown gallery/);
+  assert.equal((await run({card: 1})).ok, true);
+  assert.equal(report().cards.length, 2);
+  assert.equal(report().lastAttempt, undefined);
+});
+
+test('a strip reports an early theme error with its card and message', {timeout: 45_000}, async t => {
+  const {listing, write} = fixture(t);
+  write('studio.json', {app: 'Test', locales: ['en-US'], readmeStrips: [{kind: 'phone', cards: [0], file: 'strip.png'}]});
+  fs.writeFileSync(path.join(listing, 'theme.ts'), "export default { compose() { throw new Error('Missing banner artwork'); } }");
+  const result = await exportListing({listing, gallery: 'strips', jobs: 1, log() {}});
+  assert.equal(result.ok, false);
+  assert.match(result.error, /en-US\/phone strip card 1: Missing banner artwork/);
 });

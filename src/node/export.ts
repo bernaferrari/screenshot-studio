@@ -3,15 +3,17 @@
  *   npx screenshot-studio export [--locale de-DE] [--gallery phone] [--card home] [--strict] [--fastlane] [--jobs 4] [--json]
  * Without --locale every locale in studio.json is rendered. --strict fails when a non-default locale
  * still borrows default-locale words or captures, or a callout could not follow its UI element.
- * It also warns (and --strict fails) when a gallery folder holds images no card writes any more, when a
+ * It also warns (and --strict fails) when a previously generated image is obsolete, when a
  * continuous background (theme `continuous`) breaks at a seam, and when <locale>/listing.json is over Play's
  * limits. --fastlane writes fastlane/metadata/android/<locale>/ text and screenshots (studio.json "fastlane").
- * --prune deletes images no card writes any more. --jobs sets how many cards render at once.
+ * --prune deletes obsolete images that still match their recorded contents. --jobs sets how many cards render at once.
  * --json prints the result as JSON (for agents and tools); exportListing() returns the same result.
  */
 import fs from 'node:fs';
 import {outputProblems} from './outputs';
 import os from 'node:os';
+import {saveReport} from './export-report';
+import {imageDigest, recordOutputs} from './export-ownership';
 import path from 'node:path';
 import type {Server} from 'node:http';
 import type {Browser, Page} from 'playwright';
@@ -36,7 +38,7 @@ export interface ExportOptions {
   strict?: boolean;
   /** Also write fastlane / F-Droid metadata. */
   fastlane?: boolean;
-  /** Delete images in the gallery folders that no card writes any more, instead of warning about them. */
+  /** Delete obsolete, unchanged images recorded by the studio. */
   prune?: boolean;
   /** How many cards render at once (default: up to 4, one per CPU). */
   jobs?: number;
@@ -126,14 +128,13 @@ const NOT_READY = 'never became ready';
 
 /**
  * Text the background swallows. Every piece of text on the card (each headline run, the body, labels, the name
- * banner, layers in front) is measured against the pixels actually behind it: the card is shot once more with the
- * text made transparent, keeping each element's own background, and the darkest-to-text tenth of those pixels must
- * still reach MIN_CONTRAST. Decorative layers behind the devices aren't text to read and are skipped.
+ * banner, layers in front) is measured against the pixels behind its glyphs. The tenth percentile of those contrast ratios
+ * must reach MIN_CONTRAST. Decorative layers behind the devices aren't text to read and are skipped.
  */
 /** Text below this effective opacity is decoration, which the contrast check leaves alone. */
 const FAINT = .3;
 
-async function hardToRead(page: Page): Promise<{text: string; contrast: number}[]> {
+async function hardToRead(page: Page, width: number, height: number): Promise<{text: string; contrast: number}[]> {
   const targets = await page.evaluate(FAINT => {
     const ink = document.createElement('canvas').getContext('2d', {willReadFrequently: true})!;
     const rgba = (color: string) => { ink.clearRect(0, 0, 1, 1); ink.fillStyle = color; ink.fillRect(0, 0, 1, 1); return [...ink.getImageData(0, 0, 1, 1).data]; };
@@ -161,14 +162,26 @@ async function hardToRead(page: Page): Promise<{text: string; contrast: number}[
     }
     return found;
   }, FAINT);
-  if (!targets.length) return [];
-  // Two screenshots: as it is, and with the text made transparent. Where they differ is ink; the second shows what is
-  // behind it there.
-  const inked = (await page.screenshot({type: 'png', scale: 'css'})).toString('base64');
-  const style = await page.addStyleTag({content: 'main, main * {color: transparent !important; -webkit-text-fill-color: transparent !important; -webkit-text-stroke-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important}'});
-  const shot = (await page.screenshot({type: 'png', scale: 'css'})).toString('base64');
-  await style.evaluate(node => (node as Element).remove());
-  return page.evaluate(async ({data, inked, targets, min}) => {
+  // The masks only need the part of the card with visible copy. In particular,
+  // keep a full-resolution device capture out of the three screenshots for a header.
+  let left = width, top = height, right = 0, bottom = 0;
+  for (const {boxes} of targets) for (const box of boxes) {
+    left = Math.min(left, Math.max(0, Math.floor(box.x)));
+    top = Math.min(top, Math.max(0, Math.floor(box.y)));
+    right = Math.max(right, Math.min(width, Math.ceil(box.x + box.w)));
+    bottom = Math.max(bottom, Math.min(height, Math.ceil(box.y + box.h)));
+  }
+  if (right <= left || bottom <= top) return [];
+  const clip = {x: left, y: top, width: right - left, height: bottom - top};
+  // Black and white versions locate the actual glyphs even when the original ink is
+  // identical to its background. Change only the text fill so currentColor art stays put.
+  const capture = async (fill: string) => {
+    const style = await page.addStyleTag({content: `main, main * {-webkit-text-fill-color: ${fill} !important; -webkit-text-stroke-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important}`});
+    try { return (await page.screenshot({type: 'png', scale: 'css', clip})).toString('base64'); }
+    finally { await style.evaluate(node => node.parentNode?.removeChild(node)); }
+  };
+  const black = await capture('black'), white = await capture('white'), background = await capture('transparent');
+  return page.evaluate(async ({background, black, white, targets, min, clip}) => {
     const pixels = async (source: string) => {
       const image = new Image();
       image.src = `data:image/png;base64,${source}`;
@@ -178,23 +191,25 @@ async function hardToRead(page: Page): Promise<{text: string; contrast: number}[
       context.drawImage(image, 0, 0);
       return {canvas, context};
     };
-    const {canvas, context} = await pixels(data), ink = (await pixels(inked)).context;
+    const [{canvas, context}, dark, light] = await Promise.all([pixels(background), pixels(black), pixels(white)]);
     const linear = (v: number) => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
     const luminance = (r: number, g: number, b: number) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
     const poor: {text: string; contrast: number}[] = [];
     for (const {text, color: [r, g, b, a], boxes} of targets) {
       const ratios: number[] = [];
       for (const box of boxes) {
-        const x = Math.max(0, Math.floor(box.x)), y = Math.max(0, Math.floor(box.y));
-        const w = Math.min(canvas.width - x, Math.ceil(box.w)), h = Math.min(canvas.height - y, Math.ceil(box.h));
+        const x = Math.max(0, Math.floor(box.x) - clip.x), y = Math.max(0, Math.floor(box.y) - clip.y);
+        const w = Math.min(canvas.width, Math.ceil(box.x + box.w) - clip.x) - x;
+        const h = Math.min(canvas.height, Math.ceil(box.y + box.h) - clip.y) - y;
         if (w < 1 || h < 1) continue;
-        const px = context.getImageData(x, y, w, h).data, drawn = ink.getImageData(x, y, w, h).data;
+        const px = context.getImageData(x, y, w, h).data;
+        const darkInk = dark.context.getImageData(x, y, w, h).data, lightInk = light.context.getImageData(x, y, w, h).data;
         // Sample a grid of at most ~8,000 points per box, keeping those the text paints: what sits behind the glyphs,
         // not a highlight or a neighbour's art that only reaches into the line's box.
         const step = Math.max(1, Math.floor(Math.sqrt(w * h / 8000)));
         for (let j = 0; j < h; j += step) for (let i = 0; i < w; i += step) {
           const k = (j * w + i) * 4, R = px[k], G = px[k + 1], B = px[k + 2];
-          if (Math.abs(drawn[k] - R) + Math.abs(drawn[k + 1] - G) + Math.abs(drawn[k + 2] - B) < 24) continue;
+          if (Math.abs(lightInk[k] - darkInk[k]) + Math.abs(lightInk[k + 1] - darkInk[k + 1]) + Math.abs(lightInk[k + 2] - darkInk[k + 2]) < 24) continue;
           const back = luminance(R, G, B), fore = luminance(a * r + (1 - a) * R, a * g + (1 - a) * G, a * b + (1 - a) * B);
           ratios.push((Math.max(back, fore) + .05) / (Math.min(back, fore) + .05));
         }
@@ -205,7 +220,7 @@ async function hardToRead(page: Page): Promise<{text: string; contrast: number}[
       if (worst < min) poor.push({text, contrast: Math.round(worst * 10) / 10});
     }
     return poor;
-  }, {data: shot, inked, targets, min: MIN_CONTRAST});
+  }, {background, black, white, targets, min: MIN_CONTRAST, clip});
 }
 
 /** Re-encode a PNG through a canvas, which always writes RGBA: stores want transparent-capable art as 32-bit PNG. */
@@ -321,41 +336,6 @@ interface Run extends ListingFiles {
   warn: (message: string) => void;
 }
 
-/** What a partial export rendered: these languages (all when unset), this gallery, this card. */
-interface ExportScope { locales?: string[]; gallery?: string; card?: number }
-
-/**
- * The report after a partial export: the new run's cards, warnings and language tallies, plus everything from the
- * previous report that the run didn't render again. Warnings are kept by the language and card they start with
- * ("de-DE/phone/phone-02-log.jpg: …", "de-DE/phone: …"); one that names neither is the new run's to give.
- */
-export function mergeReport(previous: ExportResult, latest: ExportResult, scope: ExportScope): ExportResult {
-  const language = (locale: string) => !scope.locales?.length || scope.locales.includes(locale);
-  const covered = (locale: string, kind?: string, index?: number) => language(locale)
-    && (!scope.gallery || kind === undefined || kind === scope.gallery)
-    && (scope.card === undefined || index === undefined || index === scope.card);
-  const cards = (previous.cards || []).filter(card => !covered(card.locale, card.kind, card.index));
-  const byFile = new Map((previous.cards || []).map(card => [card.file, card]));
-  const warnings = (previous.warnings || []).filter(warning => {
-    const where = warning.match(/^([a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\/([^:\s]+)[:\s]/);
-    if (!where) return false;
-    const card = byFile.get(`${where[1]}/${where[2]}`);
-    if (card) return !covered(card.locale, card.kind, card.index);
-    const [kind, ...rest] = where[2].split('/');
-    // listing.json is checked on every run of its language; stale images only on a run of the whole language;
-    // a gallery's seams on any run of that gallery but a single card's.
-    if (kind.includes('.')) return !language(where[1]);
-    if (rest.length) return !(language(where[1]) && !scope.gallery && scope.card === undefined);
-    return !covered(where[1], kind, scope.card === undefined ? undefined : -1);
-  });
-  // A language's tally counts all its cards: a run of one gallery or card keeps the previous count.
-  const whole = !scope.gallery && scope.card === undefined;
-  const fresh = new Map(latest.locales.map(tally => [tally.locale, tally]));
-  const old = new Map((previous.locales || []).map(tally => [tally.locale, tally]));
-  const locales = [...new Set([...old.keys(), ...fresh.keys()])].map(locale => (whole || !old.has(locale) ? fresh.get(locale) : old.get(locale)) || old.get(locale)!);
-  return {...latest, cards: [...cards, ...latest.cards], warnings: [...warnings, ...latest.warnings], locales};
-}
-
 const defaultJobs = () => Math.min(4, os.availableParallelism());
 
 /** Render, check and write a listing's cards. Never throws for a card problem: the result says what failed. */
@@ -370,18 +350,12 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
   const warn = (message: string) => { warnings.push(message); log(`warning: ${message}`); };
   /** The card asked for, as its index once resolved. */
   let card: number | undefined;
-  // export-report.json: what the exports have found, for the editor's review queue. A partial export (some languages,
-  // one gallery, one card) replaces only what it rendered, so the rest of the last full export stays in review.
   const finish = (result: ExportResult): ExportResult => {
-    const ran = {locales: options.locales, gallery: options.gallery, card, strict: !!options.strict};
-    const file = path.join(listing, 'export-report.json');
-    let report: ExportResult & {options?: object; partial?: boolean} = result;
-    if (!result.error && (options.locales?.length || options.gallery || card !== undefined)) {
-      let previous: ExportResult | null = null;
-      try { previous = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* No report yet. */ }
-      if (previous && !previous.error) report = {...mergeReport(previous, result, {locales: options.locales, gallery: options.gallery, card}), partial: true};
+    try { saveReport(listing, result, {locales: options.locales, gallery: options.gallery, card, strict: !!options.strict}); }
+    catch (error) {
+      const message = `Could not update export-report.json: ${(error as Error).message}`;
+      return {...result, ok: false, error: [result.error, message].filter(Boolean).join('\n')};
     }
-    try { fs.writeFileSync(file, JSON.stringify({...report, finishedAt: new Date().toISOString(), options: ran}, null, 2) + '\n'); } catch {}
     return result;
   };
 
@@ -507,6 +481,23 @@ async function withCardPage<T>(run: Run, browser: Browser, locale: string, kind:
   finally { await page.close().catch(() => {}); }
 }
 
+/** A renderer can throw during navigation, before the document finishes loading. */
+async function openPreview(page: Page, url: string, label: string, errors: string[] = []): Promise<void> {
+  const failed = new Promise<never>((_, reject) => {
+    page.once('pageerror', error => reject(new Error(`${label}: ${error.message}`)));
+  });
+  const ready = async () => {
+    await page.goto(url);
+    await page.locator('html[data-ready="true"]').waitFor({timeout: 180_000});
+  };
+  try {
+    await Promise.race([ready(), failed]);
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') throw new Error(`${label}: ${errors.join('\n') || NOT_READY}`);
+    throw error;
+  }
+}
+
 /** Render a gallery card on a fresh page and check it; throws what is wrong with it. */
 async function renderCard(run: Run, page: Page, {locale, kind, index, slide, file, label}: CardJob, withFastlane: boolean): Promise<RenderedCard> {
   const {config, profiles} = run;
@@ -519,12 +510,7 @@ async function renderCard(run: Run, page: Page, {locale, kind, index, slide, fil
     // (A HEAD request is the renderer asking whether an optional file exists.)
     if (r.status() >= 400 && r.request().method() !== 'HEAD' && !/\/(copy|[^/]+\.nodes)\.json$|\/raw\//.test(new URL(r.url()).pathname)) errors.push(`${r.status()} ${r.url()}`);
   });
-  await page.goto(`${run.base}/studio/preview.html?locale=${locale}&kind=${kind}&slide=${index}`);
-  // Ready, or failed: a script error (a shader that doesn't compile, a theme that throws) ends the wait at once.
-  const failed = new Promise<never>((_, reject) => page.on('pageerror', e => reject(new Error(`${label}: ${e.message}`))));
-  failed.catch(() => {}); // An error after the card is ready is still caught below, with the others.
-  await Promise.race([page.locator('html[data-ready="true"]').waitFor({timeout: 180_000}), failed])
-    .catch(error => { throw /^page\./.test(error?.message) || error?.name === 'TimeoutError' ? new Error(`${label}: ${errors.join('\n') || NOT_READY}`) : error; });
+  await openPreview(page, `${run.base}/studio/preview.html?locale=${locale}&kind=${kind}&slide=${index}`, label, errors);
   const report: CardReport = JSON.parse(await page.locator('html').getAttribute('data-report') || '{}');
   const fonts = await page.evaluate(() => [...document.fonts].map(f => f.status));
   if (fonts.includes('error') || (slide.title && !fonts.includes('loaded'))) throw new Error(`Fonts failed to load: ${label}`);
@@ -538,15 +524,14 @@ async function renderCard(run: Run, page: Page, {locale, kind, index, slide, fil
   const bytes = png && slide.transparent ? await rgba(page, shot) : shot;
   const fastlane = withFastlane ? await page.screenshot({type: 'png', scale: 'css'}) : null;
   // Before edgeColumns, which hides the foreground.
-  if (!slide.transparent) report.hardToRead = await hardToRead(page);
+  if (!slide.transparent) report.hardToRead = await hardToRead(page, width, height);
   const edges = report.continuous && !profiles[kind].defaultLocaleOnly ? await edgeColumns(page, width, height) : null;
   return {report, bytes, fastlane, edges};
 }
 
 /** One card of a README strip, drawn for its place in the strip, as PNG. */
 async function renderStripCard(run: Run, page: Page, locale: string, kind: string, index: number, position: string): Promise<Buffer> {
-  await page.goto(`${run.base}/studio/preview.html?locale=${locale}&kind=${kind}&slide=${index}&strip=${position}`);
-  await page.locator('html[data-ready="true"]').waitFor({timeout: 180_000});
+  await openPreview(page, `${run.base}/studio/preview.html?locale=${locale}&kind=${kind}&slide=${index}&strip=${position}`, `${locale}/${kind} strip card ${index + 1}`);
   return page.screenshot({type: 'png', scale: 'css'});
 }
 
@@ -555,7 +540,7 @@ async function writeLocale(run: Run, plan: LocalePlan): Promise<boolean> {
   const {locale, dir} = plan;
   const {options, defaultLocale, config, profiles} = run;
   const manifest: Manifest = {galleries: {}};
-  const written = new Set<string>();
+  const written = new Map<string, string>();
   const tally: LocaleTally = {locale, cards: 0, untranslated: 0, borrowedCaptures: 0, movedCallouts: 0, fixedCallouts: 0, shrunk: 0};
   for (const gallery of plan.galleries) {
     manifest.galleries[gallery.kind] = [];
@@ -565,7 +550,7 @@ async function writeLocale(run: Run, plan: LocalePlan): Promise<boolean> {
     await contactSheet(run, plan, gallery, manifest, written);
   }
   for (const strip of plan.strips) await writeStrip(run, plan, strip, written);
-  if (!options.gallery && options.card === undefined) staleOutputs(run, plan, manifest, written);
+  recordOutputs(dir, written, !options.gallery && options.card === undefined, !!options.prune, run.warn, run.log);
   writeListingText(run, locale);
   if (config.writeAssets !== false && !options.gallery && options.card === undefined) fs.writeFileSync(path.join(dir, 'assets.json'), JSON.stringify(manifest, null, 2) + '\n');
   run.tallies.push(tally);
@@ -573,7 +558,7 @@ async function writeLocale(run: Run, plan: LocalePlan): Promise<boolean> {
 }
 
 /** Take a gallery's rendered cards in order: write each, note what it borrowed or shrank, and stage it for fastlane. Returns each card's edges. */
-async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryPlan, manifest: Manifest, written: Set<string>, tally: LocaleTally): Promise<Edges[]> {
+async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryPlan, manifest: Manifest, written: Map<string, string>, tally: LocaleTally): Promise<Edges[]> {
   const {defaultLocale, log, warn} = run;
   const {kind, width, height, destination} = gallery;
   const edges: Edges[] = [];
@@ -583,7 +568,7 @@ async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryP
     const {report, bytes, fastlane, edges: edge} = await rendered();
     fs.mkdirSync(path.dirname(path.join(dir, file)), {recursive: true});
     fs.writeFileSync(path.join(dir, file), bytes);
-    written.add(path.join(dir, file));
+    written.set(path.join(dir, file), imageDigest(bytes));
     if (shots && fastlane && destination) fs.writeFileSync(path.join(shots, `${destination.prefix}${i + 1}.png`), fastlane);
     if (edge) edges[i] = edge;
 
@@ -620,21 +605,21 @@ function checkSeams(run: Run, locale: string, kind: string, edges: Edges[]) {
 const decoded = (sheet: Page) => sheet.evaluate(() => Promise.all([...document.images].map(image => image.decode())));
 
 /** Contact sheet: the set edge to edge, so seams can be checked at a glance. */
-async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, height, slides}: GalleryPlan, manifest: Manifest, written: Set<string>) {
+async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, height, slides}: GalleryPlan, manifest: Manifest, written: Map<string, string>) {
   const h = width > height ? 600 : 960, w = Math.round(h * width / height);
   const sheet = await run.browser.newPage({viewport: {width: w * slides.length, height: h}});
   await sheet.setContent(`<body style="margin:0;display:flex">${manifest.galleries[kind].map(m => `<img src="${run.base}/${locale}/${m.file}?t=${Date.now()}" style="height:${h}px;width:${w}px">`).join('')}</body>`);
   await sheet.waitForLoadState('networkidle');
   await decoded(sheet);
   const sheetName = (run.config.contactSheets || {})[kind] || `contact-${kind}.jpg`;
-  written.add(path.join(dir, sheetName));
   fs.mkdirSync(path.dirname(path.join(dir, sheetName)), {recursive: true});
-  await sheet.screenshot({path: path.join(dir, sheetName), type: 'jpeg', quality: 90});
+  const bytes = await sheet.screenshot({path: path.join(dir, sheetName), type: 'jpeg', quality: 90});
+  written.set(path.join(dir, sheetName), imageDigest(bytes));
   await sheet.close();
 }
 
 /** Join a strip's rendered cards into one image. */
-async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: rendered}: StripPlan, written: Set<string>) {
+async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: rendered}: StripPlan, written: Map<string, string>) {
   const {width, height} = run.profiles[strip.kind];
   const shots: string[] = [];
   for (const shot of rendered) shots.push((await shot()).toString('base64'));
@@ -644,24 +629,10 @@ async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: re
   await sheet.waitForLoadState('load');
   await decoded(sheet);
   fs.mkdirSync(path.dirname(path.join(dir, strip.file)), {recursive: true});
-  written.add(path.join(dir, strip.file));
-  await sheet.screenshot({path: path.join(dir, strip.file), type: 'jpeg', quality: run.config.jpegQuality || 92});
+  const bytes = await sheet.screenshot({path: path.join(dir, strip.file), type: 'jpeg', quality: run.config.jpegQuality || 92});
+  written.set(path.join(dir, strip.file), imageDigest(bytes));
   await sheet.close();
   run.log(`${locale}/${strip.file}  (strip of ${strip.kind} ${strip.cards.map(i => i + 1).join(', ')})`);
-}
-
-// Stale outputs: images in a folder of cards that no card, contact sheet or strip writes any more.
-// Only a full export knows every file it writes; a partial one (--gallery, --card) can't tell stale from skipped.
-function staleOutputs(run: Run, {dir}: LocalePlan, manifest: Manifest, written: Set<string>) {
-  const files = Object.values(manifest.galleries).flat().map(m => path.join(dir, m.file));
-  for (const folder of new Set(files.map(f => path.dirname(f)))) {
-    for (const f of fs.readdirSync(folder)) {
-      if (!IMAGES.test(f) || written.has(path.join(folder, f))) continue;
-      const stale = path.relative(run.listing, path.join(folder, f));
-      if (run.options.prune) { fs.rmSync(path.join(folder, f)); run.log(`deleted ${stale} (no card writes it any more)`); }
-      else run.warn(`${stale} is no longer in the gallery; delete it, or export with --prune`);
-    }
-  }
 }
 
 /** Check <locale>/listing.json against the store's limits, and write it as fastlane text when asked. */

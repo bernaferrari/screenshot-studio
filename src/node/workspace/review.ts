@@ -19,6 +19,7 @@ export interface ExportReport {
   warnings?: string[];
   cards?: unknown[];
   locales?: {locale: string}[];
+  lastAttempt?: Omit<ExportReport, 'lastAttempt'>;
   finishedAt: string;
   options?: {locales?: string[]; gallery?: string; card?: number; strict?: boolean};
 }
@@ -105,10 +106,11 @@ export function reviewListing(listing: string): Review {
   }
 
   const report = optionalJson<ExportReport>(path.join(listing, 'export-report.json'));
-  if (report) {
-    if (report.error) issues.push({id: 'export-error', source: 'export', level: 'error', file: '', message: report.error,
+  const attempt = report?.lastAttempt ?? report;
+  if (report && attempt) {
+    if (attempt.error) issues.push({id: 'export-error', source: 'export', level: 'error', file: '', message: attempt.error,
       fix: 'Fix what it names, then export again (`npx screenshot-studio export`).'});
-    (report.warnings || []).forEach((warning, n) => {
+    [...new Set([...(report.warnings || []), ...(attempt.warnings || [])])].forEach((warning, n) => {
       const seam = warning.match(/^([^/]+)\/([^:]+): the background breaks at the seam between cards (\d+) and (\d+)/);
       const stale = warning.match(/^(.+) is no longer in the gallery; delete it(?:, or export with --prune)?$/);
       const limit = warning.match(/^(\S+\/listing\.json) (\w+) has \d+ characters; (Google Play|App Store) allows/);
@@ -130,8 +132,8 @@ export function reviewListing(listing: string): Review {
   return {
     checkedAt: new Date().toISOString(),
     check: {ok: check.ok, counted: check.counted},
-    lastExport: report ? {finishedAt: report.finishedAt || fs.statSync(path.join(listing, 'export-report.json')).mtime.toISOString(), ok: report.ok,
-      ...(report.error ? {error: report.error} : {}), cards: report.cards?.length || 0, locales: (report.locales || []).map(tally => tally.locale), ...(report.options ? {options: report.options} : {})} : null,
+    lastExport: attempt ? {finishedAt: attempt.finishedAt || fs.statSync(path.join(listing, 'export-attempt.json')).mtime.toISOString(), ok: attempt.ok,
+      ...(attempt.error ? {error: attempt.error} : {}), cards: attempt.cards?.length || 0, locales: (attempt.locales || []).map(tally => tally.locale), ...(attempt.options ? {options: attempt.options} : {})} : null,
     issues,
   };
 }

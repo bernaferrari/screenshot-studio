@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {cardsFor, outputFile} from '../core/gallery';
 import type {ListingFiles} from './project';
+import {OUTPUT_RECORD} from './export-ownership';
 import {inside} from './workspace/store';
 
 type OutputOwner = {file: string; path?: string};
@@ -34,7 +35,7 @@ export function outputProblems(files: ListingFiles): (OutputOwner & {message: st
       if (path.isAbsolute(file) || !inside(root, destination) || destination === root ||
           !inside(files.listing, root) || !inside(fs.realpathSync(files.listing), physicalRoot) ||
           !inside(physicalRoot, canonical) || path.relative(physicalRoot, canonical).split(path.sep)[0] === 'raw' ||
-          relative.split(path.sep)[0] === 'raw' || ['copy.json', 'listing.json'].includes(relative)) {
+          relative.split(path.sep)[0] === 'raw' || ['copy.json', 'listing.json', OUTPUT_RECORD].includes(relative)) {
         problems.push({...owner, message: `Output ${file} must stay inside ${locale}/ and outside its source files. Choose another output path.`});
         return;
       }

@@ -33,9 +33,10 @@ const send = (response: ServerResponse, value: unknown, status = 200): void => {
   response.end(JSON.stringify(value));
 };
 const body = (request: IncomingMessage): Promise<Record<string, unknown>> => new Promise((resolve, reject) => {
-  let data = '', size = 0;
-  request.on('data', (chunk: Buffer) => { size += chunk.length; if (size > 256 * 1024) reject(statusError('This request is too large.', 413)); else data += chunk; });
-  request.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch { reject(statusError('Send valid JSON.')); } });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  request.on('data', (chunk: Buffer) => { size += chunk.length; if (size > 256 * 1024) reject(statusError('This request is too large.', 413)); else chunks.push(chunk); });
+  request.on('end', () => { try { resolve(size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(statusError('Send valid JSON.')); } });
   request.on('error', reject);
 });
 async function pickFolder(): Promise<string | null> {
