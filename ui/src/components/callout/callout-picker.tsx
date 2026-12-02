@@ -104,7 +104,9 @@ function Picker({
   }, [size]);
   useEffect(() => {
     if (!nodes.length || pick.drawn) return;
-    const node = savedNode(saved, nodes);
+    // Anchored boxes keep their offsets until the user explicitly selects an element.
+    if (saved.targetMode === "box" || (saved.target && !saved.targetMode)) return;
+    const node = saved.targetMode === "element" ? savedNode(saved, nodes) : undefined;
     dispatch(
       node
         ? { type: "select", node }

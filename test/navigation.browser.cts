@@ -792,7 +792,7 @@ test("live and exported gallery cards use the same viewer without reloading thei
       .first()
       .evaluate((node, old) => node === old, original),
   );
-  await page.getByRole("tab", { name: "Exported", exact: true }).click();
+  await page.getByRole("tab", { name: "Last export", exact: true }).click();
   await page.waitForFunction(
     () =>
       document.querySelector(".editor-view:not([hidden]) .canvas-surface")
@@ -804,7 +804,7 @@ test("live and exported gallery cards use the same viewer without reloading thei
   await waitViewer(page, "image");
   await page.keyboard.press("Escape");
   await viewer(page).waitFor({ state: "hidden" });
-  await page.getByRole("tab", { name: "Rendered", exact: true }).click();
+  await page.getByRole("tab", { name: "Live preview", exact: true }).click();
   await choice(page, "Language", "German (Germany)");
   await page.waitForFunction(() =>
     document
@@ -1546,13 +1546,50 @@ test('failed preview reloads retain at most the last successful and newest frame
   assert.ok(await card.locator('iframe').count()<=2);
 });
 
-test('a partial export report refreshes exported image URLs',async t=>{
-  const {page,base,projects,roots,write}=await setup(t);
-  await page.goto(base+projects[0].editorURL+'?view=gallery&source=exported');
-  const image=page.locator('[data-card-frame=exported] img').first();await image.waitFor();
-  const before=await image.getAttribute('src');
-  write(roots[0]+'/store-listing/export-report.json',{ok:true,cards:[{locale:'en-US'}],options:{gallery:'phone',card:0}});
-  await page.waitForFunction(previous=>document.querySelector('[data-card-frame=exported] img')?.getAttribute('src')!==previous,before);
+test('a missing export becomes viewable when a partial export finishes', async t => {
+  const {page, base, projects, roots, write} = await setup(t);
+  const listing = roots[0] + '/store-listing';
+  const imageFile = listing + '/en-US/phone/01-hello.png';
+  fs.unlinkSync(imageFile);
+  await page.goto(base + projects[0].editorURL + '?view=gallery&source=exported');
+  const card = page.locator('.screenshot-card:visible').first();
+  const viewer = card.getByRole('button', {name: 'Open Hello in image viewer'});
+  await card.getByText('Not exported', {exact: true}).waitFor();
+  assert.ok(await viewer.isDisabled());
+  write(imageFile, png(400, 800));
+  write(listing + '/export-report.json', {ok: true, cards: [{locale: 'en-US'}], options: {gallery: 'phone', card: 0}});
+  await card.getByText('Not exported', {exact: true}).waitFor({state: 'hidden'});
+  await viewer.click();
+  await waitViewer(page, 'image');
+});
+
+test('an open inspector switches to a newly captured localized screen', async t => {
+  const {page, base, projects, roots, write} = await setup(t);
+  const raw = roots[0] + '/store-listing/de-DE/raw/phone/home.png';
+  fs.unlinkSync(raw);
+  await page.goto(base + projects[0].editorURL + '?view=gallery&locale=de-DE&card=0');
+  const capture = page.getByRole('button', {name: 'Show capture phone/home.png'});
+  const fallback = page.getByText('Reference fallback', {exact: true});
+  await fallback.waitFor();
+  write(raw, png(400, 800));
+  await fallback.waitFor({state: 'hidden'});
+  assert.match(await capture.locator('img').getAttribute('src'), /de-DE\/raw/);
+});
+
+test('changing magnification preserves a pinned crop and its element anchor', async t => {
+  const {page, base, projects, roots, write} = await setup(t);
+  const file = roots[0] + '/store-listing/gallery.json';
+  const gallery = JSON.parse(fs.readFileSync(file));
+  const crop = {x: 12, y: 95, w: 190, h: 75, target: '0.1', targetMode: 'box', mag: 1.2, radius: 24};
+  gallery.phone[0].callouts = [crop];
+  write(file, gallery);
+  await page.goto(base + projects[0].editorURL + '?view=gallery');
+  await page.getByRole('button', {name: 'Pick callout', exact: true}).click();
+  const dialog = page.getByRole('dialog', {name: 'Pick a callout'});
+  await dialog.getByLabel('Magnification').fill('1.5');
+  await dialog.getByRole('button', {name: "Save as this card's callout"}).click();
+  await dialog.waitFor({state: 'hidden'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).phone[0].callouts[0], {...crop, mag: 1.5});
 });
 
 test('copy editor ignores $schema in copy.json and preserves it on save', async t => {

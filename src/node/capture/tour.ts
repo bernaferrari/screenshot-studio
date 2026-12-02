@@ -6,6 +6,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import type {Profiles, StudioConfig, Tour, TourDevice, TourStep} from '../../core/types';
 import {spawnSync} from 'node:child_process';
+import {capturesOnIOS} from '../ios';
 import {missingEmulator} from '../recapture';
 import {readJson, STUDIO_DIR} from '../project';
 import {CapturePreflightError, Emulator, SCALES, sleep} from './emulator';
@@ -43,7 +44,7 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
   const config = readJson<StudioConfig>(path.join(options.listing, 'studio.json'));
   const profiles = readJson<Profiles>(path.join(options.listing, 'profiles.json'));
   const defaultLocale = config.defaultLocale || 'en-US';
-  const ios = config.capture?.platform === 'ios';
+  const ios = capturesOnIOS(config, profiles);
   // Android profiles have a capture size and density; iOS ones a capture size and the simulator that has it.
   const sizes = Object.entries(profiles).filter(([name, p]) => p.captureWidth && p.captureHeight && (ios ? p.platform === 'ios' : p.captureDensity && p.platform !== 'ios')
     && (!options.profiles?.length || options.profiles.includes(name)));
@@ -120,12 +121,12 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
           if (appLocale) emu.appLocale(tour.app, options.locale);
         }
         const component = activity ? (activity.includes('/') ? activity : `${tour.app}/${activity}`) : null;
+        const intent = component ? ['-n', component] : ['-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-p', tour.app];
         const flags = Object.entries(extras).flatMap(([key, value]) => [typeof value === 'boolean' ? '--ez' : typeof value === 'number' ? '--ei' : '--es', key, String(value)]);
         // Started and in front: a slow first start can leave another app on top, so it is started again.
         for (let attempt = 0; ; attempt++) {
           emu.shell('am', 'force-stop', tour.app);
-          if (component) emu.shell('am', 'start', '-W', '-n', component, ...flags);
-          else emu.shell('monkey', '-p', tour.app, '-c', 'android.intent.category.LAUNCHER', '1');
+          emu.shell('am', 'start', '-W', ...intent, ...flags);
           try { await d.waitUntil(() => d.topActivity().includes(tour.app), {timeout: 15_000, interval: 500}); break; }
           catch { if (attempt === 2) throw new Error(`${tour.app} did not come to the front ${where()}`); }
         }

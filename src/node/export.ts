@@ -11,7 +11,8 @@
  */
 import fs from 'node:fs';
 import {cardNote, type ExportDiagnostic} from './export-diagnostics';
-import {outputProblems, sheetFormat} from './outputs';
+import {outputProblems} from './outputs';
+import {writeImageRow} from './contact-sheet';
 import os from 'node:os';
 import {saveReport, tallyCards} from './export-report';
 import {imageDigest, recordOutputs} from './export-ownership';
@@ -629,41 +630,27 @@ function checkSeams(run: Run, locale: string, kind: string, edges: Edges[]) {
   }
 }
 
-// Wait until a sheet's images are decoded, as preview.html does for a card. While other cards render, a screenshot
-// taken before then can fail ("Unable to capture screenshot").
-const imageOptions = (file: string, quality: number) =>
-  sheetFormat(file) === 'png' ? {type: 'png' as const} : {type: 'jpeg' as const, quality};
-
-const decoded = (sheet: Page) => sheet.evaluate(() => Promise.all([...document.images].map(image => image.decode())));
-
 /** Contact sheet: the set edge to edge, so seams can be checked at a glance. */
-async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, height, slides}: GalleryPlan, manifest: Manifest, written: Map<string, string>) {
+async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, height}: GalleryPlan, manifest: Manifest, written: Map<string, string>) {
   const h = width > height ? 600 : 960, w = Math.round(h * width / height);
-  const sheet = await run.browser.newPage({viewport: {width: w * slides.length, height: h}});
-  await sheet.setContent(`<body style="margin:0;display:flex">${manifest.galleries[kind].map(m => `<img src="${run.base}/${locale}/${m.file}?t=${Date.now()}" style="height:${h}px;width:${w}px">`).join('')}</body>`);
-  await sheet.waitForLoadState('networkidle');
-  await decoded(sheet);
-  const sheetName = (run.config.contactSheets || {})[kind] || `contact-${kind}.jpg`;
-  fs.mkdirSync(path.dirname(path.join(dir, sheetName)), {recursive: true});
-  const bytes = await sheet.screenshot({path: path.join(dir, sheetName), ...imageOptions(sheetName, 90)});
-  written.set(path.join(dir, sheetName), imageDigest(bytes));
-  await sheet.close();
+  const cards = manifest.galleries[kind].map(({file}) => {
+    const label = `${locale}/${file}`;
+    return {label, src: `${run.base}/${label.split('/').map(encodeURIComponent).join('/')}`};
+  });
+  const output = path.join(dir, run.config.contactSheets?.[kind] || `contact-${kind}.jpg`);
+  written.set(output, imageDigest(await writeImageRow(run.browser, output, cards, w, h, 90)));
 }
 
 /** Join a strip's rendered cards into one image. */
 async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: rendered}: StripPlan, written: Map<string, string>) {
   const {width, height} = run.profiles[strip.kind];
-  const shots: string[] = [];
-  for (const shot of rendered) shots.push((await shot()).toString('base64'));
+  const cards = [];
+  for (const [i, shot] of rendered.entries()) {
+    cards.push({label: `${locale}/${strip.kind} card ${strip.cards[i] + 1}`, src: `data:image/png;base64,${(await shot()).toString('base64')}`});
+  }
   const h = strip.height || 1200, w = Math.round(h * width / height);
-  const sheet = await run.browser.newPage({viewport: {width: w * shots.length, height: h}});
-  await sheet.setContent(`<body style="margin:0;display:flex">${shots.map(s => `<img src="data:image/png;base64,${s}" style="height:${h}px;width:${w}px">`).join('')}</body>`);
-  await sheet.waitForLoadState('load');
-  await decoded(sheet);
-  fs.mkdirSync(path.dirname(path.join(dir, strip.file)), {recursive: true});
-  const bytes = await sheet.screenshot({path: path.join(dir, strip.file), ...imageOptions(strip.file, run.config.jpegQuality || 92)});
-  written.set(path.join(dir, strip.file), imageDigest(bytes));
-  await sheet.close();
+  const output = path.join(dir, strip.file);
+  written.set(output, imageDigest(await writeImageRow(run.browser, output, cards, w, h, run.config.jpegQuality || 92)));
   run.log(`${locale}/${strip.file}  (strip of ${strip.kind} ${strip.cards.map(i => i + 1).join(', ')})`);
 }
 

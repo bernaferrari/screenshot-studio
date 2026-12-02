@@ -34,7 +34,7 @@ import {Simulator} from './capture/simulator';
 import {runTour} from './capture/tour';
 import {spawn, spawnSync} from 'node:child_process';
 import {loadListing, oldNames, requireListing, STUDIO_DIR} from './project';
-import {bootSimulator, findSimulator, simulatorsFor} from './ios';
+import {bootSimulator, capturesOnIOS, findSimulator, simulatorsFor} from './ios';
 import {findPlaywright} from './playwright';
 import {usage} from '../cli/commands';
 
@@ -173,12 +173,12 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
   const log = options.log || ((line: string) => console.log(line));
   const listing = requireListing(options.listing);
   const {config, profiles, repo, defaultLocale, locales: configured} = loadListing(listing);
-  const capture = config.capture;
+  const ios = capturesOnIOS(config, profiles);
+  const capture = config.capture ?? (ios ? {} : undefined);
   const locales = options.locales?.length ? [...options.locales] : [...configured];
   const result: RecaptureResult = {ok: false, locales, failedExports: []};
   try {
     if (!capture) throw new Error('studio.json has no "capture" block; see docs/capture.md');
-    const ios = capture.platform === 'ios';
     const serial = options.serial || capture.serial || process.env.CAPTURE_SERIAL || DEFAULT_SERIAL;
     if (!ios && !serial.startsWith('emulator-')) throw new Error('Use a capture emulator, never a physical phone.');
     const simulator = options.simulator || capture.simulator || process.env.CAPTURE_SIMULATOR;
@@ -239,9 +239,8 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
             try { await runTour(tour, {listing, locale, profiles: runProfiles, serial, simulator, install: apps, options: tourOptions, log}); break; }
             catch (error) {
               if (attempt === attempts || error instanceof CapturePreflightError) throw error;
-              log(`Capture failed (${(error as Error).message.split('\n')[0]}); reset the ${ios ? 'simulators' : 'emulator'} and try again (${attempt + 1}/${attempts})`);
+              log(`Capture failed (${(error as Error).message.split('\n')[0]}); ${ios ? 'reset the simulators and ' : ''}try again (${attempt + 1}/${attempts})`);
               if (ios) for (const sim of sims) { const found = findSimulator(sim); new Simulator(found.udid, found.name).reset(); }
-              else new Emulator(serial).reset();
             }
           }
         }

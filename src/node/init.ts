@@ -154,9 +154,13 @@ function copyCapture(source: string, destination: string): boolean {
   }
 }
 
+type CaptureSource = {file: string; raw: string};
+type GallerySources = Record<string, CaptureSource[]>;
+
 function importScreenshots(source: string, listing: string, locale: string, log: (line: string) => void, ios = false) {
   const {folder, images} = screenshotFiles(source);
   const profiles: Profiles = {}, galleries: Galleries = {}, copy: Copy = {};
+  const sources: GallerySources = {};
   for (const image of images) {
     const source = path.join(folder, image), file = path.basename(image);
     const size = imageSize(source);
@@ -175,6 +179,7 @@ function importScreenshots(source: string, listing: string, locale: string, log:
     if (copyCapture(source, path.join(listing, capture))) log(`imported  ${file} → ${capture}`);
     else log(`kept      ${capture}`);
     cards.push({feature, raw, layout: 'big'});
+    (sources[kind] ||= []).push({file, raw});
     copy[feature] ||= {title: `Your headline\nabout *${words(file)}*`, body: 'One short line on why it matters.'};
   }
   if (!Object.keys(galleries).length) throw new Error(`None of the images in ${folder || 'the list'} has a phone or tablet shape`);
@@ -185,30 +190,48 @@ function importScreenshots(source: string, listing: string, locale: string, log:
     const after = <T>(map: Record<string, T>, value: T): Record<string, T> =>
       Object.fromEntries(Object.entries(map).flatMap(([key, v]) => key === 'iphone' ? [[key, v], ['iphone63', value]] : [[key, v]]));
     return {profiles: after<Profile>(profiles, {...APP_STORE.iphone63}),
-      galleries: after<Galleries[string]>(galleries, {inherits: 'iphone', cards: (galleries.iphone as Card[]).map(() => ({}))}), copy};
+      galleries: after<Galleries[string]>(galleries, {inherits: 'iphone', cards: (galleries.iphone as Card[]).map(() => ({}))}), copy, sources};
   }
-  return {profiles, galleries, copy};
+  return {profiles, galleries, copy, sources};
 }
 
-/**
- * Another language's screenshots onto the reference language's cards: the nth image of each gallery's shape becomes
- * that gallery's nth capture, under the same name, so every card shows this language's own screen.
- */
-function importLocale(images: string[], listing: string, locale: string, imported: {profiles: Profiles; galleries: Galleries}, log: (line: string) => void, ios = false): number {
-  const used: Record<string, number> = {};
+/** Match original filenames within each gallery. Complete sets can also use translated names in card order. */
+function importLocale(images: string[], listing: string, locale: string, imported: {profiles: Profiles; sources: GallerySources}, log: (line: string) => void, ios = false): number {
+  const byKind = new Map<string, string[]>();
   let count = 0;
   for (const source of images) {
     const file = path.basename(source), size = imageSize(source);
     const kind = size && (ios ? iosGalleryFor : galleryFor)(size.width, size.height)?.kind;
-    const cards = kind ? imported.galleries[kind] : undefined;
-    if (!size || !kind || !Array.isArray(cards)) { log(`skipped   ${locale}/${file} (no ${kind || 'phone or tablet'} gallery to match)`); continue; }
+    if (!size || !kind || !imported.sources[kind]) { log(`skipped   ${locale}/${file} (no ${kind || 'phone or tablet'} gallery to match)`); continue; }
     const profile = imported.profiles[kind];
     if (Math.abs(size.width / size.height - profile.captureWidth! / profile.captureHeight!) > .001) { log(`skipped   ${locale}/${file} (${size.width}×${size.height} isn't the ${kind} shape)`); continue; }
-    const card = cards[used[kind] = (used[kind] ?? -1) + 1];
-    if (!card?.raw) { log(`skipped   ${locale}/${file} (more ${kind} screenshots than the reference language has)`); continue; }
-    const capture = `${locale}/raw/${card.raw}`;
-    if (copyCapture(source, path.join(listing, capture))) count++;
-    else log(`kept      ${capture}`);
+    const group = byKind.get(kind) ?? [];
+    group.push(source);
+    byKind.set(kind, group);
+  }
+  for (const [kind, files] of byKind) {
+    const reference = imported.sources[kind];
+    const remaining = new Set(reference);
+    const matches = new Map<string, CaptureSource>();
+    for (const source of files) {
+      const name = path.basename(source);
+      const named = reference.filter(entry => entry.file === name);
+      if (named.length === 1 && files.filter(file => path.basename(file) === name).length === 1) {
+        matches.set(source, named[0]);
+        remaining.delete(named[0]);
+      }
+    }
+    const ordered = remaining.values();
+    for (const source of files) {
+      const match = matches.get(source) ?? (files.length === reference.length ? ordered.next().value : undefined);
+      if (!match) {
+        log(`skipped   ${locale}/${path.basename(source)} (incomplete or ambiguous ${kind} set; use the reference filename to match a card)`);
+        continue;
+      }
+      const capture = `${locale}/raw/${match.raw}`;
+      if (copyCapture(source, path.join(listing, capture))) count++;
+      else log(`kept      ${capture}`);
+    }
   }
   log(`imported  ${count === 1 ? '1 screenshot' : `${count} screenshots`} for ${locale}`);
   return count;
@@ -251,6 +274,7 @@ export function init(options: InitOptions = {}): InitResult {
 
   fs.mkdirSync(listing, {recursive: true});
   const config: StudioConfig & {$schema: string} = {$schema: 'https://unpkg.com/screenshot-studio/studio/schemas/studio.schema.json', ...readJson<StudioConfig>(path.join(TEMPLATES, 'studio.json')), app: name, locales, defaultLocale: reference};
+  if (ios) config.capture = {platform: 'ios'};
   if (pkg) config.package = pkg; else delete config.package;
   const screenshots = found ? found.byLocale[reference].join(',') : options.screenshots;
   if (screenshots) {

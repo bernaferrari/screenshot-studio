@@ -16,7 +16,7 @@ npx screenshot-studio init --name "My App" --platform ios               # App St
 |---|---|
 | `--name` | The app's name (default: the folder's name) |
 | `--package` | The application ID; the capture build and tour use it |
-| `--screenshots` | Builds the galleries from existing images, with no emulator: a folder, sorted naturally (`2-x` before `10-x`; number the files to set the order), or a comma-separated list of files in card order. Each image goes to the phone, 7-inch or 10-inch gallery by its shape. |
+| `--screenshots` | Builds the galleries from existing images, with no emulator: a folder, sorted naturally (`2-x` before `10-x`; number the files to set the order), or a comma-separated list of files in card order. Each image goes to the phone, 7-inch or 10-inch gallery by its shape. For a partial language set, use the same filenames as the reference language. Complete sets can also use translated filenames in card order. |
 | `--theme` | The starting look (default `starter`); `npx screenshot-studio themes` lists them, [Themes](themes.md) shows them |
 | `--locales` | The languages, e.g. `en-US,de-DE`. The first is the default for a starter or flat screenshot folder. With named screenshot folders, the first requested locale takes precedence when it has images. |
 | `--platform ios` | App Store galleries and an iOS simulator tour ([Capturing](capture.md#ios)) |

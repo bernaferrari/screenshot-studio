@@ -58,6 +58,10 @@ export class Emulator {
   /** Whether the serial is an emulator (a phone is refused). */
   isEmulator(): boolean { return (this.try('getprop', 'ro.kernel.qemu') + this.try('getprop', 'ro.boot.qemu')).includes('1'); }
 
+  private requireEmulator() {
+    if (!this.isEmulator()) throw new CapturePreflightError(`${this.serial} is not an emulator. Use a dedicated Android emulator for capture.`);
+  }
+
   /** Remember a setting to put back on restore, then set it. */
   private change(namespace: 'global' | 'system', key: string, value: string) {
     if (!this.saved.has(`${namespace}/${key}`)) this.saved.set(`${namespace}/${key}`, this.setting(namespace, key));
@@ -66,7 +70,7 @@ export class Emulator {
 
   /** Refuse existing overrides before the tour takes ownership of the emulator. */
   checkReady() {
-    if (!this.isEmulator()) throw new CapturePreflightError(`${this.serial} is not an emulator. Use a dedicated Android emulator for capture.`);
+    this.requireEmulator();
     let display: string;
     try { display = this.shell('wm', 'size') + this.shell('wm', 'density'); }
     catch (error) {
@@ -207,6 +211,7 @@ export class Emulator {
 
   /** Undo what an interrupted run can leave behind: display overrides, demo mode, dark mode, no animations, no network. */
   reset() {
+    this.requireEmulator();
     this.demo('exit');
     for (const words of [['wm', 'size', 'reset'], ['wm', 'density', 'reset'], ['cmd', 'uimode', 'night', 'no'], ['svc', 'wifi', 'enable'], ['svc', 'data', 'enable']]) this.try(...words);
     for (const key of SCALES) this.setting('global', key, '1');

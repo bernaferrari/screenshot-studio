@@ -144,7 +144,7 @@ export function Inspector({
           card={card}
           locale={locale}
         />
-        <CardCaptures model={model} card={card} locale={locale} />
+        <CardCaptures model={model} card={card} locale={locale} revision={session.revision(locale)} />
         <CardLayout model={model} kind={kind} card={card} index={index} />
       </div>
       <footer className="hidden items-center gap-3 border-t bg-muted/30 px-5 py-2 text-[11px] text-muted-foreground sm:flex">

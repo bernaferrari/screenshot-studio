@@ -138,7 +138,7 @@ It reads the `capture` block in `studio.json` (`init --package` writes a startin
 ```
 
 It builds, installs, then for each language (the default first) runs the tour once per run, retrying a failed run
-after resetting the emulator. Then it exports each language (one failing language doesn't stop the rest) and runs
+after the tour has restored the emulator settings. Then it exports each language (one failing language doesn't stop the rest) and runs
 `after`.
 
 | Capture key | Meaning |

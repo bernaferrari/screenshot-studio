@@ -26,6 +26,7 @@ test('init --platform ios builds App Store galleries from simulator screenshots'
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /Ready: 3 card/);
   const listing = path.join(app, 'store-listing');
+  assert.equal(json(path.join(listing, 'studio.json')).capture.platform, 'ios');
   const profiles = json(path.join(listing, 'profiles.json'));
   assert.deepEqual(Object.keys(profiles).filter(k => k !== '$schema'), ['iphone', 'iphone63', 'ipad']);
   assert.equal(profiles.iphone.frame, 'iphone');
@@ -117,4 +118,19 @@ test('iOS export --fastlane writes App Store metadata and prefixed screenshots w
   assert.equal(strict.ok, false);
   assert.ok(strict.warnings.some(warning => /description has 4001 characters/.test(warning)));
   assert.equal(fs.readFileSync(path.join(metaDir, 'description.txt'), 'utf8'), 'Full App Store description.\n');
+});
+
+test('an iOS starter without a package selects iOS capture profiles', async t => {
+  const app = temp(t);
+  const run = spawnSync(process.execPath, [CLI, 'init', app, '--platform', 'ios'], {encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr);
+  const configFile = path.join(app, 'store-listing/studio.json');
+  const config = json(configFile);
+  assert.equal(config.capture.platform, 'ios');
+  delete config.capture;
+  fs.writeFileSync(configFile, JSON.stringify(config));
+  const lines = [];
+  const result = await recapture({listing: app, dryRun: true, export: false, log: line => lines.push(line)});
+  assert.ok(result.ok, result.error);
+  assert.match(lines.join('\n'), /--profile iphone,ipad/);
 });

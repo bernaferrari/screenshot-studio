@@ -159,3 +159,28 @@ process.exit(1);
   });
   assert.match(run.stderr, /Read the working README/);
 });
+
+test('partial locale imports match original filenames and skip an unidentified screen', t => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-partial-locale-'));
+  t.after(() => fs.rmSync(app, {recursive: true, force: true}));
+  const shots = path.join(app, 'shots');
+  fs.cpSync(path.join(DEMO, 'en-US/raw/phone'), path.join(shots, 'en-US'), {recursive: true});
+  const de = path.join(shots, 'de-DE'), source = path.join(DEMO, 'de-DE/raw/phone/03-channels.jpg');
+  fs.mkdirSync(de);
+  fs.copyFileSync(source, path.join(de, '03-channels.jpg'));
+  fs.copyFileSync(source, path.join(de, 'unknown.jpg'));
+  const fr = path.join(shots, 'fr-FR');
+  fs.mkdirSync(fr);
+  for (const [translated, original] of [['a.jpg', '02-coverage.jpg'], ['b.jpg', '03-channels.jpg'], ['01-home.jpg', '01-home.jpg']]) {
+    fs.copyFileSync(path.join(DEMO, 'en-US/raw/phone', original), path.join(fr, translated));
+  }
+  const run = spawnSync(process.execPath, [STUDIO, 'init', '--screenshots', shots], {cwd: app, encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /skipped +de-DE\/unknown.jpg/);
+  const raw = path.join(app, 'store-listing/de-DE/raw/phone');
+  assert.deepEqual(fs.readdirSync(raw), ['03-channels.jpg']);
+  assert.deepEqual(fs.readFileSync(path.join(raw, '03-channels.jpg')), fs.readFileSync(source));
+  const translatedRaw = path.join(app, 'store-listing/fr-FR/raw/phone');
+  assert.deepEqual(fs.readFileSync(path.join(translatedRaw, '02-coverage.jpg')), fs.readFileSync(path.join(fr, 'a.jpg')));
+  assert.deepEqual(fs.readFileSync(path.join(translatedRaw, '03-channels.jpg')), fs.readFileSync(path.join(fr, 'b.jpg')));
+});

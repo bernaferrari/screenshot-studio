@@ -16,10 +16,10 @@ import type { Card as GalleryCard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CardFrame, type FrameState } from "./card-frame";
 
-/** What the strip's cards report, by `${locale}|${kind}|${index}`. */
+/** What the strip's cards report, by language, gallery, card and preview source. */
 export type FrameStates = ReadonlyMap<string, FrameState>;
-export const frameKey = (locale: string, kind: string, index: number) =>
-  `${locale}|${kind}|${index}`;
+export const frameKey = (locale: string, kind: string, index: number, source: Source) =>
+  `${locale}|${kind}|${index}|${source}`;
 
 interface StripProps {
   model: ProjectModel;
@@ -206,7 +206,7 @@ const PreviewCard = memo(function PreviewCard({
   states,
 }: StripProps & { card: GalleryCard; index: number }) {
   const openViewer = useMediaViewer();
-  const key = frameKey(locale, kind, index),
+  const key = frameKey(locale, kind, index, source),
     state = states.get(key),
     width = (height * model.profiles[kind].width) / model.profiles[kind].height,
     name = pretty(card.feature),
@@ -259,7 +259,7 @@ const PreviewCard = memo(function PreviewCard({
         {problems}
         {report.fit > 0 && report.fit < 1 && (
           <span className="text-muted-foreground">
-            Fitted {Math.round(report.fit * 100)}%
+            Text scaled to {Math.round(report.fit * 100)}%
           </span>
         )}
       </>

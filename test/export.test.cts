@@ -356,6 +356,7 @@ test('README strips check card indexes and PNG sheets use PNG encoding', async t
   assert.ok(checkListing(listing).issues.some(issue => issue.path === 'readmeStrips[0].cards[0]'));
   const run = () => exportListing({listing, strict: true, jobs: 1, log() {}});
   assert.match((await run()).error, /Card index 4 is outside/);
+  write('gallery.json', {phone: [{feature: 'one', file: 'shots/01 #1 & 100%.jpg'}, {feature: 'two'}]});
   studio.readmeStrips[0].cards = [0, 1];
   write('studio.json', studio);
   const result = await run();

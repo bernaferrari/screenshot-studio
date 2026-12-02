@@ -148,14 +148,14 @@ export function GalleryToolbar({
               className="px-2.5"
               title="Drawn now from the project's files, unsaved words included"
             >
-              Rendered
+              Live preview
             </TabsTrigger>
             <TabsTrigger
               value="exported"
               className="px-2.5"
               title="The image files the last export wrote"
             >
-              Exported
+              Last export
             </TabsTrigger>
           </TabsList>
         </Tabs>

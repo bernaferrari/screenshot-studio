@@ -3,7 +3,14 @@
  * on the Android emulator (capture/tour.ts, capture/simulator.ts).
  */
 import {spawnSync} from 'node:child_process';
-import type {Profile, Profiles} from '../core/types';
+import type {Profile, Profiles, StudioConfig} from '../core/types';
+
+/** Older iOS starters identify the platform only on their capture profiles. */
+export function capturesOnIOS(config: StudioConfig, profiles: Profiles): boolean {
+  if (config.capture?.platform) return config.capture.platform === 'ios';
+  const captureProfiles = Object.values(profiles).filter(p => p.captureWidth && p.captureHeight && (p.platform === 'ios' || p.captureDensity));
+  return captureProfiles.length > 0 && captureProfiles.every(p => p.platform === 'ios');
+}
 
 /**
  * App Store Connect screenshot sizes, from

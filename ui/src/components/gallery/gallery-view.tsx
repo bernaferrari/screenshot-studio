@@ -156,7 +156,7 @@ export function GalleryView({
         kind={kind}
         index={card}
         locale={locale}
-        state={states.get(frameKey(locale, kind, card))}
+        state={states.get(frameKey(locale, kind, card, "live"))}
         issues={cardIssues(issues, kind, card, locale)}
         onClose={close}
         onMove={move}

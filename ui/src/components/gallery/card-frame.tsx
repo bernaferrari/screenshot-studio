@@ -11,7 +11,8 @@ export type FrameState =
   | { status: "loading" }
   | { status: "ready"; report: CardReport }
   | { status: "failed" }
-  | { status: "missing" };
+  | { status: "missing" }
+  | { status: "exported" };
 
 interface CardFrameProps {
   model: ProjectModel;
@@ -117,13 +118,14 @@ export function CardFrame({
           <div className="missing flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
             <ImageOff className="size-6" />
             <strong className="font-medium">No export yet</strong>
-            {height > 220 && <span>Rendered shows this language's artwork.</span>}
+            {height > 220 && <span>Open Live preview to see this language's artwork.</span>}
           </div>
         ) : (
           <img
             key={exported}
             src={exported}
             alt={`${card.feature} · exported artwork in ${locale}`}
+            onLoad={() => onState?.({ status: "exported" })}
             onError={() => {
               setFailed(true);
               onState?.({ status: "missing" });

@@ -52,7 +52,7 @@ export const exportURL = (
 ): string =>
   asset(
     model.base,
-    `../${locale}/${outputFile(kind, card, index)}${revision ? `?v=${revision}` : ""}`,
+    `../${encodeURIComponent(locale)}/${outputFile(kind, card, index).split("/").map(encodeURIComponent).join("/")}${revision ? `?v=${revision}` : ""}`,
   );
 
 /** A gallery's cards as viewer items, live or exported. */

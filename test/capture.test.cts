@@ -70,6 +70,9 @@ test('a failed Android tour restores original state and updates rotated dimensio
   fs.writeFileSync(path.join(root,'adb'),`#!${process.execPath}
 const fs=require('fs');const f=${JSON.stringify(file)};const s=JSON.parse(fs.readFileSync(f));const a=process.argv.slice(5),cmd=a.join(' ');let out='';
 if(cmd.startsWith('getprop'))out='1';
+if(cmd==='dumpsys activity activities')out='topResumedActivity=example.app/Main';
+if(cmd.startsWith('am start'))fs.writeFileSync(f+'.intent', JSON.stringify(a));
+if(process.argv[4]==='exec-out'){process.stdout.write(Buffer.from([137,80,78,71]));process.exit(0);}
 if(cmd==='wm size')out='Physical size: 200x400';
 if(cmd==='wm density')out='Physical density: 160';
 if(cmd.startsWith('settings get'))out=s.settings[a[3]]??'null';
@@ -89,14 +92,19 @@ if(cmd.startsWith('cmd locale get-app-locales'))out='Locales for app are ['+s.lo
 if(cmd.startsWith('cmd locale set-app-locales'))s.locale=a.at(-1);
 fs.writeFileSync(f,JSON.stringify(s));process.stdout.write(out);
 `,{mode:0o755});
-  fs.writeFileSync(path.join(root,'studio.json'),JSON.stringify({app:'Test',locales:['en-US']}));
+  fs.writeFileSync(path.join(root,'studio.json'),JSON.stringify({app:'Test',locales:['en-US'],capture:{retries:1}}));
+  fs.writeFileSync(path.join(root,'gallery.json'), '{}');
   fs.writeFileSync(path.join(root,'profiles.json'),JSON.stringify({phone:{width:200,height:400,captureWidth:200,captureHeight:400,captureDensity:160}}));
   const dimensions=path.join(root,'dimensions.json'),tour=path.join(root,'capture.tour.ts');
-  fs.writeFileSync(tour,`import fs from 'node:fs';export default {app:'example.app',tapMap:false,async run(d){await d.rotate(true);const landscape=[d.width,d.height];await d.rotate(false);fs.writeFileSync(${JSON.stringify(dimensions)},JSON.stringify({landscape,portrait:[d.width,d.height]}));throw new Error('intentional failure');}};`);
+  fs.writeFileSync(tour,`import fs from 'node:fs';export default {app:'example.app',tapMap:false,async run(d){if(fs.existsSync(${JSON.stringify(dimensions)})){await d.launch({extras:{screenshotScene:'settings'}});return;}await d.rotate(true);const landscape=[d.width,d.height];await d.rotate(false);fs.writeFileSync(${JSON.stringify(dimensions)},JSON.stringify({landscape,portrait:[d.width,d.height]}));throw new Error('intentional failure');}};`);
   const previous=process.env.PATH;process.env.PATH=root+path.delimiter+previous;
   try {
-    const {runTour}=require('../studio/studio.cjs');
-    await assert.rejects(runTour(tour,{listing:root,locale:'en-US',serial:'emulator-5554',log:()=>{}}),/intentional failure/);
+    const {recapture}=require('../studio/studio.cjs');
+    const logs=[];
+    const result=await recapture({listing:root,serial:'emulator-5554',build:false,export:false,log:line=>logs.push(line)});
+    assert.ok(result.ok, result.error);
+    assert.ok(logs.some(line=>line.includes('intentional failure')));
+    assert.deepEqual(JSON.parse(fs.readFileSync(file+'.intent')), ['am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p','example.app','--es','screenshotScene','settings']);
   } finally {process.env.PATH=previous;}
   assert.deepEqual(JSON.parse(fs.readFileSync(dimensions)),{landscape:[400,200],portrait:[200,400]});
   assert.deepEqual(JSON.parse(fs.readFileSync(file)),initial);
@@ -155,4 +163,21 @@ if (args.includes('size')) console.log('Override size: 200x400');
   for (const command of fs.readFileSync(calls, 'utf8').trim().split('\n'))
     assert.match(command, /^-s emulator-5554 shell (getprop \S+|wm (size|density))$/);
   assert.equal(fs.existsSync(path.join(root, 'en-US/raw/tap-map.json')), false);
+});
+
+test('reset refuses a handset before sending a mutating command', t => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const {spawnSync} = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-reset-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const log = path.join(dir, 'commands');
+  fs.writeFileSync(path.join(dir, 'adb'), `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n');
+console.log('0');
+`, {mode: 0o755});
+  const run = spawnSync(process.execPath, [path.resolve(__dirname, '../studio/studio.cjs'), 'reset', '--serial', 'handset'],
+    {env: {...process.env, PATH: dir + path.delimiter + process.env.PATH}, encoding: 'utf8'});
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /dedicated Android emulator/);
+  for (const command of fs.readFileSync(log, 'utf8').trim().split('\n')) assert.match(command, /^-s handset shell getprop /);
 });

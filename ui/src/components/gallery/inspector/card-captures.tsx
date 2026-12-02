@@ -12,10 +12,12 @@ export function CardCaptures({
   model,
   card,
   locale,
+  revision,
 }: {
   model: ProjectModel;
   card: Card;
   locale: string;
+  revision: string;
 }) {
   const devices = devicesFor(card);
   return (
@@ -33,7 +35,8 @@ export function CardCaptures({
         <div className="space-y-2">
           {devices.map((device, i) => (
             <Capture
-              key={`${locale}:${device.raw}:${i}`}
+              key={`${locale}:${device.raw}:${i}:${revision}`}
+              revision={revision}
               model={model}
               locale={locale}
               raw={device.raw}
@@ -64,16 +67,18 @@ function Capture({
   model,
   locale,
   raw,
+  revision,
   role,
 }: {
   model: ProjectModel;
   locale: string;
   raw: string;
+  revision: string;
   role?: string;
 }) {
   const openViewer = useMediaViewer();
   const [from, setFrom] = useState<string | null>(locale);
-  const src = from ? asset(model.base, `../${from}/raw/${raw}`) : null;
+  const src = from ? asset(model.base, `../${from}/raw/${raw.split("/").map(encodeURIComponent).join("/")}?v=${encodeURIComponent(revision)}`) : null;
   const fallback = from && from !== locale;
   return (
     <figure className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/20 p-2 pr-3">
