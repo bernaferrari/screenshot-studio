@@ -382,6 +382,14 @@ test("the review route joins the file check with the last export's notes and war
   assert.equal(widow.file, "de-DE/phone/01-home.jpg");
   assert.deepEqual(widow.card, { kind: "phone", index: 0, feature: "home" });
   assert.match(widow.fix, /Reword/);
+  const card = {locale: 'de-DE', kind: 'phone', index: 0, feature: 'home', file: 'de-DE/phone/01-home.jpg',
+    notes: ['copy shrunk to 90%']};
+  fs.rmSync(path.join(listing, 'de-DE/assets.json'));
+  f.write(path.join(listing, 'export-report.json'), {ok: true, finishedAt: '2026-01-01', cards: [card],
+    diagnostics: [], lastRun: {cards: 1, locales: ['de-DE']}, warnings: [], locales: []});
+  const refreshed = await (await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project.id}/review`)).json();
+  assert.equal(refreshed.issues.find(issue => issue.message === 'copy shrunk to 90%').file, card.file);
+  assert.equal(refreshed.lastExport.cards, 1);
   // A missing capture names its card through the JSON path.
   f.write(path.join(listing, "gallery.json"), { phone: [{ feature: "home", raw: "phone/missing.png" }], tablet7: { inherits: "phone", cards: [{}] } });
   const again = await (await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project.id}/review`)).json();

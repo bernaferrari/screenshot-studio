@@ -212,3 +212,5 @@ The studio never ships a model. A model you may not redistribute stays out of pu
 
 Themes ship their fonts (Latin and Latin Extended, from Google Fonts) with each font's SIL Open Font License beside
 it in `assets/`. Other scripts fall back to `var(--script-font)`, a matching system face.
+
+On portrait phone cards, supporting text starts at 4.8% of the canvas width before auto-fit. Set `--subtitle-min-width-ratio` on the paragraph to change that floor, or set it to `0` to use the theme’s specified size.

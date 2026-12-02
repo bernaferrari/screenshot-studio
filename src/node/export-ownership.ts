@@ -12,7 +12,7 @@ export function imageDigest(bytes: Buffer): string {
 
 /** Update this locale's record. Only a complete gallery set can retire an older output. */
 export function recordOutputs(dir: string, written: Map<string, string>, complete: boolean, prune: boolean,
-  warn: (message: string) => void, log: (message: string) => void): void {
+  warn: (message: string, file: string) => void, log: (message: string) => void): void {
   const file = path.join(dir, OUTPUT_RECORD);
   const previous = readJson<Record<string, string>>(file, {});
   const records = new Map(Object.entries(previous));
@@ -37,7 +37,7 @@ export function recordOutputs(dir: string, written: Map<string, string>, complet
         log(`deleted ${label} (no card writes it any more)`);
       } else {
         records.set(relative, digest);
-        warn(`${label} is no longer in the gallery; delete it, or export with --prune`);
+        warn(`${label} is no longer in the gallery; delete it, or export with --prune`, label);
       }
     }
   }

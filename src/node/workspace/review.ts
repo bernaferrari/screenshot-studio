@@ -1,6 +1,6 @@
 /**
  * The review queue: everything in a listing that needs fixing, in one list. It joins the fast file check
- * (checkListing) with what the last export noticed: per-card notes from <locale>/assets.json and the warnings and
+ * (checkListing) with what the last export noticed: per-card notes, warnings and
  * error in export-report.json. Each issue says which card it concerns when that can be known, so the editor can link
  * to it.
  */
@@ -10,16 +10,21 @@ import type {Galleries, StudioConfig} from '../../core/types';
 import {cardsFor, outputFile} from '../../core/gallery';
 import {checkListing} from '../check';
 import type {CheckResult} from '../check';
-import {readJson, themeScript} from '../project';
+import {legacyNote, legacyWarning, type ExportDiagnostic} from '../export-diagnostics';
+import type {ExportedCard} from '../export';
+import {readJson} from '../project';
 
 /** export-report.json: the last `export`'s ExportResult (the parts read here), with when and how it ran. */
 export interface ExportReport {
   ok: boolean;
   error?: string;
   warnings?: string[];
-  cards?: unknown[];
+  cards?: ExportedCard[];
+  diagnostics?: ExportDiagnostic[];
+  lastRun?: {cards: number; locales: string[]};
   locales?: {locale: string}[];
   lastAttempt?: Omit<ExportReport, 'lastAttempt'>;
+  partial?: boolean;
   finishedAt: string;
   options?: {locales?: string[]; gallery?: string; card?: number; strict?: boolean};
 }
@@ -51,16 +56,20 @@ export interface Review {
 
 interface ManifestCard {file: string; feature: string; slide: number; notes?: string[]}
 
-const noteFix = (note: string, reference: string): {level: ReviewIssue['level']; fix: string} =>
-  note.startsWith('untranslated') ? {level: 'warning', fix: 'Translate these words in Languages, or in the card inspector.'}
-  : note.startsWith(`${reference} capture`) ? {level: 'warning', fix: 'Capture this language (`npx screenshot-studio recapture`) so the card shows its own screen.'}
-  : note.startsWith('callout') ? {level: 'warning', fix: 'The callout\'s UI element wasn\'t found in this language. Pick the callout again on an element both languages share.'}
-  : note.startsWith('copy shrunk') ? {level: 'info', fix: 'Shorter words keep the headline at full size.'}
-  : {level: 'warning', fix: ''};
-
 /** A JSON file the studio writes, or null when it is missing or unreadable. */
 function optionalJson<T>(file: string): T | null {
   try { return readJson<T | null>(file, null); } catch { return null; }
+}
+
+/** Before lastRun was saved separately, partial reports included the run's selectors. */
+function runCounts(report: ExportReport): {cards: number; locales: string[]} {
+  if (report.lastRun) return report.lastRun;
+  const scope = report.partial ? report.options : undefined;
+  const locales = scope?.locales ?? (report.locales || []).map(tally => tally.locale);
+  const cards = (report.cards || []).filter(card => !scope ||
+    ((!scope.locales?.length || scope.locales.includes(card.locale)) &&
+      (!scope.gallery || scope.gallery === card.kind) && (scope.card === undefined || scope.card === card.index)));
+  return {cards: cards.length, locales};
 }
 
 /** Everything to fix in the listing at `listing` (a store-listing folder). */
@@ -93,47 +102,50 @@ export function reviewListing(listing: string): Review {
       message: issue.message, ...(issue.fix ? {fix: issue.fix} : {}), ...(concerns ? {card: concerns} : {}), ...(locale ? {locale} : {})});
   });
 
-  // Per-card notes from each language's last export.
-  for (const locale of config.locales || [reference]) {
+  const report = optionalJson<ExportReport>(path.join(listing, 'export-report.json'));
+  const attempt = report?.lastAttempt ?? report;
+  const inventory = (report?.cards ?? []).filter(entry => entry.file && entry.kind);
+  const diagnostics = inventory.flatMap(entry => entry.diagnostics ?? (entry.notes || []).map(note => legacyNote(note, entry)));
+  // Manifest-only projects and old partial inventories may still have cards absent from the report.
+  const manifestLocales = report?.diagnostics && report.ok ? [] : config.locales || [reference];
+  for (const locale of manifestLocales) {
     const manifest = optionalJson<{galleries?: Record<string, ManifestCard[]>}>(path.join(listing, locale, 'assets.json'));
     for (const [kind, entries] of Object.entries(manifest?.galleries || {})) {
-      for (const entry of entries) for (const [n, note] of (entry.notes || []).entries()) {
-        const {level, fix} = noteFix(note, reference);
-        issues.push({id: `notes-${locale}-${kind}-${entry.slide}-${n}`, source: 'export', level, file: `${locale}/${entry.file}`, message: note,
-          ...(fix ? {fix} : {}), locale, card: card(kind, entry.slide) || {kind, index: entry.slide, feature: entry.feature}});
+      for (const entry of entries) {
+        if (inventory.some(c => c.locale === locale && c.kind === kind && c.index === entry.slide)) continue;
+        for (const note of entry.notes || []) diagnostics.push(legacyNote(note, {locale, kind, index: entry.slide, file: `${locale}/${entry.file}`}));
       }
     }
   }
-
-  const report = optionalJson<ExportReport>(path.join(listing, 'export-report.json'));
-  const attempt = report?.lastAttempt ?? report;
   if (report && attempt) {
     if (attempt.error) issues.push({id: 'export-error', source: 'export', level: 'error', file: '', message: attempt.error,
-      fix: 'Fix what it names, then export again (`npx screenshot-studio export`).'});
-    [...new Set([...(report.warnings || []), ...(attempt.warnings || [])])].forEach((warning, n) => {
-      const seam = warning.match(/^([^/]+)\/([^:]+): the background breaks at the seam between cards (\d+) and (\d+)/);
-      const stale = warning.match(/^(.+) is no longer in the gallery; delete it(?:, or export with --prune)?$/);
-      const limit = warning.match(/^(\S+\/listing\.json) (\w+) has \d+ characters; (Google Play|App Store) allows/);
-      // Card warnings start with the card's output: "de-DE/phone/02-logs.jpg: …"
-      const output = warning.match(/^([a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)\/(\S+?\.(?:jpe?g|png|webp)): /);
-      const byOutput = output ? Object.keys(galleries).flatMap(kind => cards(kind).map((c, i) => ({kind, i, file: outputFile(kind, c, i)}))).find(o => o.file === output[2]) : undefined;
-      const base = {id: `export-warning-${n}`, source: 'export' as const, level: 'warning' as const, message: warning};
-      if (seam) issues.push({...base, file: path.basename(themeScript(listing) || 'theme.ts'), locale: seam[1], card: card(seam[2], Number(seam[3]) - 1),
-        fix: 'Draw the background in panorama coordinates (panoramaX, panoramaGradient from screenshot-studio/shapes) so it continues from one card into the next.'});
-      else if (stale) issues.push({...base, file: stale[1], fix: 'Delete the file, or run `npx screenshot-studio export --prune`; no card writes it any more.'});
-      else if (limit) issues.push({...base, file: limit[1], path: limit[2], fix: `Shorten it to fit ${limit[3]}'s limit.`});
-      else if (output) issues.push({...base, message: warning.slice(output[0].length), file: `${output[1]}/${output[2]}`, locale: output[1], ...(byOutput ? {card: card(byOutput.kind, byOutput.i)} : {}),
-        ...(/short last line/.test(warning) ? {fix: 'Reword or shorten the words so the last line isn\'t a lone word or two.'} : {})});
-      else issues.push({...base, file: ''});
+      fix: 'Fix what it names, then export again (\`npx screenshot-studio export\`).'});
+    // Legacy warnings only carried the output path. Use the gallery for old reports lacking a card inventory.
+    const warningsFor = (run: ExportReport) => run.diagnostics ?? (run.warnings || []).map(message => {
+      const locale = message.split('/')[0];
+      const locations = Object.keys(galleries).flatMap(kind => cards(kind).map((entry, index) =>
+        ({locale, kind, index, file: `${locale}/${outputFile(kind, entry, index)}`})));
+      return legacyWarning(message, locations);
     });
+    diagnostics.push(...warningsFor(report));
+    if (report.lastAttempt) diagnostics.push(...warningsFor(report.lastAttempt));
+  }
+  const seen = new Set<string>();
+  for (const issue of diagnostics) {
+    const key = JSON.stringify([issue.code, issue.file, issue.kind, issue.index, issue.message]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const concerns = issue.kind && issue.index !== undefined ? card(issue.kind, issue.index) : undefined;
+    issues.push({id: `export-${key}`, source: 'export', level: issue.level, message: issue.message,
+      file: issue.file, path: issue.path, locale: issue.locale, fix: issue.fix, card: concerns});
   }
   const rank = {error: 0, warning: 1, info: 2};
   issues.sort((a, b) => rank[a.level] - rank[b.level]);
   return {
     checkedAt: new Date().toISOString(),
     check: {ok: check.ok, counted: check.counted},
-    lastExport: attempt ? {finishedAt: attempt.finishedAt || fs.statSync(path.join(listing, 'export-attempt.json')).mtime.toISOString(), ok: attempt.ok,
-      ...(attempt.error ? {error: attempt.error} : {}), cards: attempt.cards?.length || 0, locales: (attempt.locales || []).map(tally => tally.locale), ...(attempt.options ? {options: attempt.options} : {})} : null,
+    lastExport: attempt ? {finishedAt: attempt.finishedAt || fs.statSync(path.join(listing, 'export-report.json')).mtime.toISOString(), ok: attempt.ok,
+      ...(attempt.error ? {error: attempt.error} : {}), ...runCounts(attempt), ...(attempt.options ? {options: attempt.options} : {})} : null,
     issues,
   };
 }

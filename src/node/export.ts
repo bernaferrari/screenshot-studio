@@ -10,9 +10,10 @@
  * --json prints the result as JSON (for agents and tools); exportListing() returns the same result.
  */
 import fs from 'node:fs';
+import {cardNote, type ExportDiagnostic} from './export-diagnostics';
 import {outputProblems, sheetFormat} from './outputs';
 import os from 'node:os';
-import {saveReport} from './export-report';
+import {saveReport, tallyCards} from './export-report';
 import {imageDigest, recordOutputs} from './export-ownership';
 import path from 'node:path';
 import type {Server} from 'node:http';
@@ -57,6 +58,8 @@ export interface ExportedCard {
   height: number;
   bytes: number;
   notes: string[];
+  diagnostics?: ExportDiagnostic[];
+  movedCallouts?: number;
   /** Where the devices, headline and callouts landed, in card pixels. */
   layout?: CardReport['layout'];
 }
@@ -76,6 +79,7 @@ export interface ExportResult {
   cards: ExportedCard[];
   /** Problems a person would otherwise catch by eye. */
   warnings: string[];
+  diagnostics?: ExportDiagnostic[];
   /** Why the export failed, when it did. */
   error?: string;
   locales: LocaleTally[];
@@ -344,7 +348,7 @@ interface Run extends ListingFiles {
   staged: {shots: string; destination: string; prefix: string}[];
   textFiles: {file: string; value: string}[];
   log: (line: string) => void;
-  warn: (message: string) => void;
+  warn: (message: string, location: Omit<ExportDiagnostic, 'level' | 'message'>) => void;
 }
 
 const defaultJobs = () => Math.min(4, os.availableParallelism());
@@ -352,16 +356,22 @@ const defaultJobs = () => Math.min(4, os.availableParallelism());
 /** Render, check and write a listing's cards. Never throws for a card problem: the result says what failed. */
 export async function exportListing(options: ExportOptions = {}): Promise<ExportResult> {
   const log = options.log || ((line: string) => console.log(line));
-  const listing = requireListing(options.listing);
-  const files = loadListing(listing);
+  let listing: string | undefined;
+  const diagnostics: ExportDiagnostic[] = [];
   const warnings: string[] = [];
   const cards: ExportedCard[] = [];
   const tallies: LocaleTally[] = [];
   const staged: Run['staged'] = [];
-  const warn = (message: string) => { warnings.push(message); log(`warning: ${message}`); };
+  const warn: Run['warn'] = (message, location) => {
+    diagnostics.push({...location, message, level: 'warning'});
+    warnings.push(message);
+    log(`warning: ${message}`);
+  };
   /** The card asked for, as its index once resolved. */
   let card: number | undefined;
   const finish = (result: ExportResult): ExportResult => {
+    result.diagnostics = diagnostics;
+    if (!listing) return result;
     try { saveReport(listing, result, {locales: options.locales, gallery: options.gallery, card, strict: !!options.strict}); }
     catch (error) {
       const message = `Could not update export-report.json: ${(error as Error).message}`;
@@ -370,19 +380,26 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
     return result;
   };
 
-  // A theme under its old name would render as CSS alone: stop and say what to rename.
-  const renamed = oldNames(listing);
-  if (renamed.length) return finish({ok: false, cards, warnings, locales: tallies, error: renamed.map(old => old.fix).join('\n')});
-
-  // What no render shows but check knows: starter words still in place, more cards than the store takes.
-  const checked = checkListing(listing).issues;
-  const placeholders = checked.filter(issue => issue.code === 'placeholder');
-  if (placeholders.length) warn(`${count(placeholders.length, 'field')} in ${[...new Set(placeholders.map(issue => issue.file))].join(', ')} still hold the starter placeholder; \`npx screenshot-studio check\` lists them`);
-  for (const issue of checked.filter(issue => issue.code === 'store-limit')) warn(`${issue.file}: ${issue.message}`);
-
-  const gallery = await import('../core/gallery');
   let server: Server | null = null, browser: Browser | null = null, queue: RenderQueue | null = null;
   try {
+    listing = requireListing(options.listing);
+    const files = loadListing(listing);
+    // A theme under its old name would render as CSS alone: stop and say what to rename.
+    const renamed = oldNames(listing);
+    if (renamed.length) return finish({ok: false, cards, warnings, locales: tallies, error: renamed.map(old => old.fix).join('\n')});
+    // What no render shows but check knows: starter words still in place, more cards than the store takes.
+    const checked = checkListing(listing).issues;
+    const invalid = checked.filter(issue => issue.level === 'error' && (options.strict || issue.code === 'schema'));
+    if (invalid.length) {
+      for (const issue of invalid.filter(issue => issue.code === 'listing-limit')) {
+        warn(`${issue.file} ${issue.message}`, {code: 'listing', file: issue.file, locale: issue.file.split('/')[0], path: issue.path, fix: issue.fix});
+      }
+      throw new Error(invalid.map(issue => [issue.file, issue.path, issue.message, issue.fix].filter(Boolean).join(' ')).join('\n'));
+    }
+    const placeholders = checked.filter(issue => issue.code === 'placeholder');
+    if (placeholders.length) warn(`${count(placeholders.length, 'field')} in ${[...new Set(placeholders.map(issue => issue.file))].join(', ')} still hold the starter placeholder; \`npx screenshot-studio check\` lists them`, {code: 'placeholder', file: placeholders[0].file});
+    for (const issue of checked.filter(issue => issue.code === 'store-limit')) warn(`${issue.file}: ${issue.message}`, {code: 'store-limit', file: issue.file, path: issue.path, fix: issue.fix});
+    const gallery = await import('../core/gallery');
     if (options.gallery && options.gallery !== 'strips' && !files.galleries[options.gallery]) throw new Error(`Unknown gallery ${options.gallery}. Choose ${Object.keys(files.galleries).join(', ')}.`);
     if (options.card !== undefined) {
       const kinds = Object.keys(files.galleries).filter(kind => !options.gallery || kind === options.gallery);
@@ -552,24 +569,25 @@ async function writeLocale(run: Run, plan: LocalePlan): Promise<boolean> {
   const {options, defaultLocale, config, profiles} = run;
   const manifest: Manifest = {galleries: {}};
   const written = new Map<string, string>();
-  const tally: LocaleTally = {locale, cards: 0, untranslated: 0, borrowedCaptures: 0, movedCallouts: 0, fixedCallouts: 0, shrunk: 0};
+  const firstCard = run.cards.length;
   for (const gallery of plan.galleries) {
     manifest.galleries[gallery.kind] = [];
-    const edges = await writeCards(run, plan, gallery, manifest, written, tally);
+    const edges = await writeCards(run, plan, gallery, manifest, written);
     checkSeams(run, locale, gallery.kind, edges);
     if (options.card !== undefined || gallery.slides.length < 2 || profiles[gallery.kind].defaultLocaleOnly || (config.contactSheets || {})[gallery.kind] === false) continue;
     await contactSheet(run, plan, gallery, manifest, written);
   }
   for (const strip of plan.strips) await writeStrip(run, plan, strip, written);
-  recordOutputs(dir, written, !options.gallery && options.card === undefined, !!options.prune, run.warn, run.log);
+  recordOutputs(dir, written, !options.gallery && options.card === undefined, !!options.prune, (message, file) => run.warn(message, {code: 'obsolete', locale, file, fix: 'Delete the obsolete file or export with --prune.'}), run.log);
   writeListingText(run, locale);
   if (config.writeAssets !== false && !options.gallery && options.card === undefined) fs.writeFileSync(path.join(dir, 'assets.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const tally = tallyCards(locale, run.cards.slice(firstCard));
   run.tallies.push(tally);
   return !(options.strict && locale !== defaultLocale && (tally.untranslated || tally.borrowedCaptures || tally.fixedCallouts));
 }
 
 /** Take a gallery's rendered cards in order: write each, note what it borrowed or shrank, and stage it for fastlane. Returns each card's edges. */
-async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryPlan, manifest: Manifest, written: Map<string, string>, tally: LocaleTally): Promise<Edges[]> {
+async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryPlan, manifest: Manifest, written: Map<string, string>): Promise<Edges[]> {
   const {defaultLocale, log, warn} = run;
   const {kind, width, height, destination} = gallery;
   const edges: Edges[] = [];
@@ -583,19 +601,19 @@ async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryP
     if (shots && fastlane && destination) fs.writeFileSync(path.join(shots, `${destination.prefix}${i + 1}.png`), fastlane);
     if (edge) edges[i] = edge;
 
-    const notes: string[] = [];
+    const diagnostics: ExportDiagnostic[] = [];
+    const location = {locale, kind, index: i, file: label};
     if (locale !== defaultLocale) {
-      tally.movedCallouts += report.movedCallouts.length;
-      if (report.missingCopy.length) { tally.untranslated++; notes.push(`untranslated: ${report.missingCopy.join(', ')}`); }
-      if (report.fallbackCaptures.length) { tally.borrowedCaptures++; notes.push(`${defaultLocale} capture: ${report.fallbackCaptures.join(', ')}`); }
-      if (report.fixedCallouts.length) { tally.fixedCallouts++; notes.push('callout kept its default-locale position'); }
+      if (report.missingCopy.length) diagnostics.push(cardNote(location, 'untranslated', `untranslated: ${report.missingCopy.join(', ')}`));
+      if (report.fallbackCaptures.length) diagnostics.push(cardNote(location, 'borrowed', `${defaultLocale} capture: ${report.fallbackCaptures.join(', ')}`));
+      if (report.fixedCallouts.length) diagnostics.push(cardNote(location, 'fixed', 'callout kept its default-locale position'));
     }
-    if (report.fit < 1) { tally.shrunk++; notes.push(`copy shrunk to ${Math.round(report.fit * 100)}%`); }
+    if (report.fit < 1) diagnostics.push(cardNote(location, 'shrunk', `copy shrunk to ${Math.round(report.fit * 100)}%`));
     for (const {text, contrast} of report.hardToRead || [])
-      warn(`${label}: "${text}" is hard to read against what's behind it (contrast ${contrast.toFixed(1)}:1, needs at least ${MIN_CONTRAST}:1); change its color, or move or tone down the art behind it`);
-    if (report.widows?.length) warn(`${label}: "${report.widows.join('", "')}" is left on a short last line; reword or shorten the copy`);
-    tally.cards++;
-    const card: ExportedCard = {locale, kind, index: i, feature: slide.feature, file: path.join(locale, file).split(path.sep).join('/'), width, height, bytes: bytes.length, notes};
+      warn(`${label}: "${text}" is hard to read against what's behind it (contrast ${contrast.toFixed(1)}:1, needs at least ${MIN_CONTRAST}:1); change its color, or move or tone down the art behind it`, {...location, code: 'contrast'});
+    if (report.widows?.length) warn(`${label}: "${report.widows.join('", "')}" is left on a short last line; reword or shorten the copy`, {...location, code: 'widow', fix: 'Reword or shorten the copy.'});
+    const notes = diagnostics.map(issue => issue.message);
+    const card: ExportedCard = {locale, kind, index: i, feature: slide.feature, file: path.join(locale, file).split(path.sep).join('/'), width, height, bytes: bytes.length, notes, diagnostics, movedCallouts: locale === defaultLocale ? 0 : report.movedCallouts.length};
     run.cards.push({...card, layout: report.layout});
     manifest.galleries[kind].push({...card, file, slide: i, sources: run.gallery.devicesFor(slide).map(d => `raw/${d.raw}`)});
     log(`${label}${notes.length ? `  (${notes.join('; ')})` : ''}`);
@@ -607,7 +625,7 @@ async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryP
 function checkSeams(run: Run, locale: string, kind: string, edges: Edges[]) {
   for (let i = 0; i + 1 < edges.length; i++) {
     const rows = edges[i] && edges[i + 1] ? seamBreak(edges[i][1], edges[i + 1][0]) : null;
-    if (rows !== null) run.warn(`${locale}/${kind}: the background breaks at the seam between cards ${i + 1} and ${i + 2} (${rows}% of rows differ)`);
+    if (rows !== null) run.warn(`${locale}/${kind}: the background breaks at the seam between cards ${i + 1} and ${i + 2} (${rows}% of rows differ)`, {code: 'seam', locale, kind, index: i, file: 'theme.ts', fix: 'Continue the background across both cards.'});
   }
 }
 
@@ -653,7 +671,7 @@ async function writeStrip(run: Run, {locale, dir}: LocalePlan, {strip, shots: re
 function writeListingText(run: Run, locale: string) {
   const store = storeFor(run.config, run.profiles);
   const words = readJson<Listing | null>(path.join(run.listing, locale, 'listing.json'), null);
-  for (const problem of words ? listingProblems(words, store) : []) run.warn(`${locale}/listing.json ${problem.message}`);
+  for (const problem of words ? listingProblems(words, store) : []) run.warn(`${locale}/listing.json ${problem.message}`, {code: 'listing', locale, file: `${locale}/listing.json`, path: problem.field, fix: `Shorten the field to fit ${store}.`});
   if (!run.options.fastlane || !words) return;
   const dir = laneDir(run, locale);
   type ListingField = 'title' | 'subtitle' | 'promotionalText' | 'keywords' | 'description' | 'whatsNew' | 'shortDescription' | 'fullDescription';

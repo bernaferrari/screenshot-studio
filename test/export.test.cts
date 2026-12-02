@@ -210,11 +210,15 @@ test('a partial export replaces only what it rendered in the report', () => {
     locales: [tally('en-US', 2), tally('de-DE', 2)]};
   const latest = {ok: true, cards: [card('de-DE', 'phone', 0)], warnings: ['de-DE/phone/phone-01.jpg: new'], locales: [tally('de-DE', 1)]};
 
+  previous.cards[2].notes = ['untranslated: title'];
+  previous.locales[1].untranslated = 1;
+  previous.warnings.push('de-DE/retired.jpg is no longer in the gallery; delete it');
   const one = mergeReport(previous, latest, {locales: ['de-DE'], gallery: 'phone', card: 0});
   assert.deepEqual(one.cards.map(c => c.file).sort(), ['de-DE/phone/phone-01.jpg', 'de-DE/tablet7/tablet7-01.jpg', 'en-US/phone/phone-01.jpg', 'en-US/phone/phone-02.jpg']);
-  assert.deepEqual(one.warnings, ['en-US/phone/phone-01.jpg: old widow', 'de-DE/tablet7/tablet7-01.jpg: kept', 'de-DE/phone: seam', 'de-DE/phone/old.jpg is no longer in the gallery; delete it', 'de-DE/phone/phone-01.jpg: new']);
+  assert.deepEqual(one.warnings, ['en-US/phone/phone-01.jpg: old widow', 'de-DE/tablet7/tablet7-01.jpg: kept', 'de-DE/phone: seam', 'de-DE/phone/old.jpg is no longer in the gallery; delete it', 'de-DE/retired.jpg is no longer in the gallery; delete it', 'de-DE/phone/phone-01.jpg: new']);
   assert.equal(one.locales.find(t => t.locale === 'de-DE').cards, 2, 'one card keeps the language\'s full tally');
 
+  assert.equal(one.locales.find(t => t.locale === 'de-DE').untranslated, 0);
   const language = mergeReport(previous, latest, {locales: ['de-DE']});
   assert.deepEqual(language.cards.map(c => c.locale).sort(), ['de-DE', 'en-US', 'en-US']);
   assert.deepEqual(language.warnings, ['en-US/phone/phone-01.jpg: old widow', 'de-DE/phone/phone-01.jpg: new']);
@@ -331,6 +335,7 @@ test('a failed selector keeps the successful inventory through the next partial 
   assert.match(report().lastAttempt.error, /Unknown gallery/);
   assert.equal((await run({card: 1})).ok, true);
   assert.equal(report().cards.length, 2);
+  assert.deepEqual(report().lastRun, {cards: 1, locales: ['en-US']});
   assert.equal(report().lastAttempt, undefined);
 });
 
@@ -366,4 +371,19 @@ test('an explicitly named listing uses its own TypeScript theme', async t => {
   fs.renameSync(listing, renamed);
   const result = await exportListing({listing: renamed, card: 0, jobs: 1, log() {}});
   assert.match(result.error, /Custom listing theme ran/);
+});
+
+test('invalid output formats and malformed project files produce JSON failures before rendering', async t => {
+  const {listing, write} = fixture(t);
+  write('gallery.json', {phone: [{feature: 'one', file: 'channels.webp'}]});
+  const run = () => require('node:child_process').spawnSync(process.execPath,
+    [path.join(__dirname, '../studio/studio.cjs'), 'export', '--listing', listing, '--strict', '--json'], {encoding: 'utf8'});
+  const invalid = run();
+  assert.equal(invalid.status, 1);
+  assert.match(JSON.parse(invalid.stdout).error, /phone\[0\].file/);
+  assert.equal(fs.existsSync(path.join(listing, 'en-US/channels.webp')), false);
+  fs.writeFileSync(path.join(listing, 'studio.json'), '{');
+  const malformed = run();
+  assert.equal(malformed.status, 1);
+  assert.match(JSON.parse(malformed.stdout).error, /studio.json is not valid JSON/);
 });

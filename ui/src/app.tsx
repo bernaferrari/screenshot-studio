@@ -238,7 +238,7 @@ export function App() {
   return (
     <SidebarProvider
       defaultOpen={!document.cookie.includes("sidebar_state=false")}
-      style={{ "--sidebar-width": "16rem" } as CSSProperties}
+      style={{ "--sidebar-width": "clamp(14rem, 17.5vw, 16rem)" } as CSSProperties}
     >
       <a href="#main" className="skip-link">
         Skip to content

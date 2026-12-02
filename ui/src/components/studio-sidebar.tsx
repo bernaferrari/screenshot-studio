@@ -119,7 +119,7 @@ export function StudioSidebar({
               tooltip="Screenshot Studio"
             >
               <img src={logo} alt="" className="size-8 shrink-0" />
-              <span className="flex flex-col text-left">
+              <span className="flex min-w-0 flex-col whitespace-nowrap text-left">
                 <span className="text-sm font-semibold">
                   Screenshot Studio
                 </span>
@@ -273,7 +273,7 @@ export function StudioSidebar({
                   <span className="flex size-8 items-center justify-center rounded-lg border bg-background text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
                     <Settings2 className="size-4" />
                   </span>
-                  <span className="flex flex-1 flex-col text-left">
+                  <span className="flex min-w-0 flex-1 flex-col whitespace-nowrap text-left">
                     <span className="text-sm">Local workspace</span>
                     <span className="text-xs text-muted-foreground">
                       {plural(workspace.projects.length, "connected project")}

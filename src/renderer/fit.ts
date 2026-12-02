@@ -25,6 +25,15 @@ export async function fitCopy(main: HTMLElement, header: HTMLElement, size: {W: 
     if (t.l < -.5 || t.t < -.5 || t.r > size.W + .5 || t.b > size.H + .5) return false;
     return blocks.every(d => t.b + 16 <= d.top || t.t >= d.bottom || t.r + 16 <= d.left || t.l >= d.right);
   };
+  // At typical carousel width, 4.8% gives supporting text about 12px before fitting.
+  if (main.closest('.phone.portrait')) {
+    const subtitle = header.querySelector('p');
+    if (subtitle) {
+      const style = getComputedStyle(subtitle);
+      const fraction = Number(style.getPropertyValue('--subtitle-min-width-ratio').trim() || 0.048);
+      if (parseFloat(style.fontSize) < size.W * fraction) subtitle.style.fontSize = `${size.W * fraction}px`;
+    }
+  }
   const sizes = [...header.querySelectorAll<HTMLElement>('h1, p')].map(el => [el, parseFloat(getComputedStyle(el).fontSize)] as const);
   const scale = async (s: number) => {
     report.fit = Math.round(s * 100) / 100;

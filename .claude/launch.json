@@ -4,7 +4,7 @@
     {
       "name": "studio",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["studio/studio.cjs", "studio", "8795", "--registry", "/tmp/ss-review/projects.json"],
+      "runtimeArgs": ["studio/studio.cjs", "studio", "8795", "--registry", "/Users/bernardoferrari/.cache/ss-review/projects.json"],
       "port": 8795,
       "url": "http://127.0.0.1:8795"
     }

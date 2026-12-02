@@ -62,8 +62,8 @@ export function GalleryToolbar({
     chooseKind = (next: string) => route.go({ kind: next, card: null });
   const count = (type: string) => cardsFor(model.galleries, type).length;
   return (
-    <div className="gallery-toolbar flex flex-col @min-[36rem]/gallery:flex-row @min-[36rem]/gallery:items-center @min-[36rem]/gallery:gap-1.5 @min-[36rem]/gallery:border-b @min-[36rem]/gallery:py-2 @min-[56rem]/gallery:py-0">
-      <div className="flex min-w-0 flex-1 items-center gap-2 border-b py-2 @min-[36rem]/gallery:border-b-0 @min-[36rem]/gallery:py-0 @min-[56rem]/gallery:gap-4">
+    <div className="gallery-toolbar flex flex-col border-b pb-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 py-2 @min-[56rem]/gallery:gap-4">
         <Tabs
           value={kind}
           onValueChange={(next) => {
@@ -134,7 +134,7 @@ export function GalleryToolbar({
       </div>
       <div
         id={optionsId}
-        className={`${optionsOpen ? "flex" : "hidden"} flex-wrap items-center gap-1.5 pt-3 @min-[36rem]/gallery:flex @min-[36rem]/gallery:flex-none @min-[36rem]/gallery:flex-nowrap @min-[36rem]/gallery:pt-0`}
+        className={`${optionsOpen ? "flex" : "hidden"} flex-wrap items-center gap-1.5 pt-3 @min-[36rem]/gallery:flex @min-[36rem]/gallery:flex-none @min-[36rem]/gallery:pt-0`}
       >
         <Tabs
           value={route.source}
@@ -153,7 +153,7 @@ export function GalleryToolbar({
             <TabsTrigger
               value="exported"
               className="px-2.5"
-              title="The PNG files the last export wrote"
+              title="The image files the last export wrote"
             >
               Exported
             </TabsTrigger>
@@ -168,7 +168,7 @@ export function GalleryToolbar({
           hint="See the cards on a store page"
         >
           <Store />
-          <span className="@max-[84rem]/gallery:sr-only">Store</span>
+          <span>Store</span>
         </ViewToggle>
         {!route.store && (
           <>
@@ -181,7 +181,7 @@ export function GalleryToolbar({
               hint="Show the cards edge to edge, as the store carousel does"
             >
               <GalleryHorizontal />
-              <span className="@max-[84rem]/gallery:sr-only">Joined</span>
+              <span>Joined</span>
             </ViewToggle>
             <div className="ml-auto flex items-center gap-2 pl-2 text-muted-foreground @min-[36rem]/gallery:ml-1">
               <Label htmlFor="preview-height" className="sr-only">

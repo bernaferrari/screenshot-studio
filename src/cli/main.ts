@@ -126,6 +126,7 @@ export async function main(argv: string[]): Promise<number> {
 
 // The library, for tools and tests: `require('screenshot-studio')`.
 export type * from '../core/types';
+export type {ExportDiagnostic} from '../node/export-diagnostics';
 export type {ExportOptions, ExportResult, ExportedCard, LocaleTally} from '../node/export';
 export type {CheckResult, Issue} from '../node/check';
 export {mergeReport} from '../node/export-report';

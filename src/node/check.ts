@@ -25,8 +25,8 @@ export interface Issue {
   message: string;
   /** What to do about it. */
   fix?: string;
-  /** A kind other commands act on: `placeholder` (starter words left in), `store-limit` (more cards than the store takes), `untranslated`. */
-  code?: 'placeholder' | 'store-limit' | 'untranslated';
+  /** Machine-readable category used by export and the editor. */
+  code?: 'schema' | 'listing-limit' | 'placeholder' | 'store-limit' | 'untranslated';
 }
 
 export interface CheckResult {
@@ -86,10 +86,10 @@ export function checkListing(listingDir?: string): CheckResult {
       return null;
     }
     let value: T;
-    try { value = readJson<T>(full); } catch (e) { error(file, (e as Error).message); return null; }
+    try { value = readJson<T>(full); } catch (e) { error(file, (e as Error).message, {code: 'schema'}); return null; }
     const definition = readJson<Schema | null>(path.join(schemas, `${schema}.schema.json`), null);
     const problems = definition ? validate(value, definition) : [];
-    for (const problem of problems) error(file, problem.message, {path: problem.path});
+    for (const problem of problems) error(file, problem.message, {path: problem.path, code: 'schema'});
     return problems.length ? null : value;
   };
 
@@ -192,7 +192,7 @@ export function checkListing(listingDir?: string): CheckResult {
     for (const [field, value] of Object.entries(words || {}))
       if (typeof value === 'string' && PLACEHOLDER.test(value)) warn(`${locale}/listing.json`, `is still the starter placeholder`, {path: field, code: 'placeholder', fix: 'Write the store text.'});
     for (const problem of words ? listingProblems(words, store) : [])
-      error(`${locale}/listing.json`, problem.message, {path: problem.field, fix: `Shorten it in listing.json to fit ${store}'s limit.`});
+      error(`${locale}/listing.json`, problem.message, {code: 'listing-limit', path: problem.field, fix: `Shorten it in listing.json to fit ${store}'s limit.`});
   }
   return {ok: !issues.some(issue => issue.level === 'error'), issues, counted};
 }
