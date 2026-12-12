@@ -2,9 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {cardsFor, outputFile} from '../core/gallery';
+import type {StudioConfig, Profile} from '../core/types';
 import type {ListingFiles} from './project';
 import {OUTPUT_RECORD} from './export-ownership';
 import {inside} from './workspace/store';
+
+export function sheetFile(config: StudioConfig, kind: string, profile: Profile, count: number): string | null {
+  if (count < 2 || profile.defaultLocaleOnly || config.contactSheets?.[kind] === false) return null;
+  return config.contactSheets?.[kind] || `contact-${kind}.jpg`;
+}
 
 export function sheetFormat(file: string): 'png' | 'jpeg' | undefined {
   const extension = path.extname(file).toLowerCase();
@@ -25,7 +31,7 @@ function physical(file: string): string {
   return path.join(fs.realpathSync(parent), path.relative(parent, file));
 }
 
-/** Fastlane replaces every image in a screenshot folder. Keep those writes separate from app sources. */
+/** Keep Fastlane destinations separate from app sources. */
 export function fastlaneFolder(files: ListingFiles, base: string, language: string, screenshots?: string): string {
   if (!language || /[\\/]/.test(language) || language === '.' || language === '..')
     throw new Error(`Invalid fastlane language "${language}". Use a single folder name in fastlane.locales.`);
@@ -89,8 +95,8 @@ export function outputProblems(files: ListingFiles): (OutputOwner & {message: st
       if (!profile || (locale !== files.defaultLocale && profile.defaultLocaleOnly)) continue;
       const cards = cardsFor(files.galleries, kind);
       cards.forEach((card, i) => add(outputFile(kind, card, i), {file: 'gallery.json', path: `${kind}[${i}]`}));
-      if (cards.length >= 2 && !profile.defaultLocaleOnly && files.config.contactSheets?.[kind] !== false)
-        addSheet(files.config.contactSheets?.[kind] || `contact-${kind}.jpg`, {file: 'studio.json', path: `contactSheets.${kind}`});
+      const sheet = sheetFile(files.config, kind, profile, cards.length);
+      if (sheet) addSheet(sheet, {file: 'studio.json', path: `contactSheets.${kind}`});
     }
     if (locale === files.defaultLocale) for (const [index, strip] of (files.config.readmeStrips || []).entries())
       addSheet(strip.file, {file: 'studio.json', path: `readmeStrips[${index}].file`});

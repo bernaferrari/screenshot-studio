@@ -149,6 +149,7 @@ export function Workbench({
       )}
       {route.view === "languages" && (
         <LanguagesView
+          issues={issues}
           session={session}
           model={model}
           route={route}

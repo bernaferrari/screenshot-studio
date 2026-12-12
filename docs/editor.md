@@ -31,7 +31,7 @@ Each project's header has its numbers at a glance: cards and galleries, language
 
 ## Gallery
 
-One gallery in one language, live from the source files or as exported. **Joined** shows the cards edge to edge, as the store carousel does. Zoom and paging don't reload the artwork.
+One gallery in one language, live from the source files or as exported. **Edge to edge** shows the cards edge to edge, as the store carousel does. Zoom and paging don't reload the artwork.
 
 **Inspect a card** by clicking it. The inspector shows the card's words in the current language, editable beside the reference (**Save words** or Cmd/Ctrl+Enter writes that language's `copy.json`), what the live render and the last export noticed about it, its captures and callouts, its layout words and output file, and its `gallery.json` entry. ← and → move between cards, Esc closes it. **Open in viewer** shows the card full size.
 
@@ -45,7 +45,7 @@ The default gallery preview fits the window. Moving the size slider saves your p
   <img src="images/editor-store.jpg" width="420" alt="The store preview: the app's icon, name and developer, the Install button, and its three cards at Play's thumbnail size">
 </p>
 
-**Callouts.** Pick a callout by dragging over the reference capture, or switch to **Element** to pick a UI element from the capture's layout map: hover or search by text, label, resource ID or path, and **Parent element** to widen the pick. An element callout snaps to the element's exact bounds and follows it into every language; a missing or ambiguous element is flagged and fails a strict export. Set magnification and corner radius, type exact coordinates, copy the JSON, or save it to `gallery.json`. Check localized callouts by eye even when they matched.
+**Callouts.** Pick a callout by dragging over the reference capture, or switch to **Element** to pick a UI element from the capture's layout map: hover or search by text, label, resource ID or path, and **Parent element** to widen the pick. An element callout snaps to the element's exact bounds and follows it into every language; a missing or ambiguous element is flagged and fails a strict export. Preview magnification and corner radius over the capture. Open **Precise selection** for exact coordinates and **Copy JSON**. Saving updates `gallery.json`. Removing callouts clears all devices on that card after confirmation. Check localized callouts by eye even when they matched.
 
 ## Languages
 
@@ -58,6 +58,8 @@ Every language with what it still needs: copy fields (unsaved words included), c
 </p>
 
 ## Review
+
+**Missing images** in Languages and **View files** in Review open the same list of missing screenshots. Search by file, gallery or card name. **Copy matches** copies only the filtered paths. Expand a shared image to open any card that uses it in the selected language. **Recheck files** checks the files on disk. To refresh render findings, run an export.
 
 Everything to fix, in one list: the file check (`npx screenshot-studio check`) and what the last export noticed (copy left untranslated or shrunk, borrowed captures, callouts that didn't follow their element, backgrounds that break between cards, stale files, store text over Play's limits). Each issue shows its file and location, the message and what to do about it, and **Open card** takes you to the card it concerns, inspector open. The review runs again whenever files change. `export` writes `export-report.json` beside `gallery.json` for it.
 
@@ -72,3 +74,17 @@ Everything to fix, in one list: the file check (`npx screenshot-studio check`) a
 | ← → , Home, End | Move through the image viewer |
 | 0, double-click, pinch | Fit or zoom in the image viewer |
 | Esc | Close the viewer |
+
+## Position a device
+
+Inspect a card and choose **Position device** or **Position devices**. On cards with several devices, click one on the canvas or choose its thumbnail to reach a device behind another. Drag to move it or drag a corner to resize it. Use the arrow keys to nudge the selection and hold Shift for larger steps. Guides snap to the canvas center, margins and nearby devices. Hold Alt or Option to bypass snapping.
+
+Choose **Left**, **Center**, **Right** or **Free** for horizontal placement. **Full device** and **Close-up** preview your screenshot at two scales. **Custom** lets you set your own framing. Enter **X** and **Y** as percentages from the left and top edges of the canvas. Drag **X**, **Y** or **Width** horizontally to adjust the value, or click to type. Hold Shift for larger steps. Press Escape during a drag to cancel it. Resizing keeps the device's aspect ratio and selected alignment.
+
+Choose **Compare** to see the saved card beside the draft. The menu above the saved card previews a bundled theme and may shrink an oversized device to meet visibility rules. This leaves the project theme and draft unchanged. Undo and redo work within the dialog. The renderer checks the current language before enabling save. Cancel discards the draft.
+
+Saving applies to all languages. A single device uses `placement` in `gallery.json`. For example, `{"left":20,"top":35,"width":60}` centers it with 20% margins. Multiple devices use `placements` in device order, with `null` for theme positioning. Older cards with one `placement` apply it to the first device. Check other languages and inheriting galleries after saving.
+
+## Reorder cards
+
+Choose **Reorder cards** in the gallery toolbar for a base gallery. On small screens, open **View options** first. Drag a row to the highlighted line or use the arrow buttons, then save. In both the reorder and position dialogs, use Cmd/Ctrl+Z to undo and Cmd/Ctrl+Shift+Z to redo. Overrides in galleries that inherit this order move with their parent cards. Check strips that refer to cards by number, since those numbers still refer to positions.

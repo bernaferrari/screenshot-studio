@@ -28,6 +28,7 @@ export function createDevices(main: HTMLElement, slide: Card, profile: Profile, 
   return devicesFor(slide).map((spec, i) => {
     const frame = spec.frame || profile.frame || 'phone';
     const node = document.createElement('div');
+    node.dataset.deviceIndex = String(i);
     node.className = `device ${spec.role || (i === 0 ? 'primary' : `device-${i + 1}`)} device-frame-${frame}`;
     node.innerHTML = '<div class="screen"><img data-app-capture alt=""></div>';
     if (frame === 'browser') node.insertAdjacentHTML('beforeend', '<div class="dots"><i></i><i></i><i></i></div>');

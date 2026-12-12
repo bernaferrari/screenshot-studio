@@ -34,9 +34,12 @@ Prefer the MCP server (`claude mcp add screenshot-studio -- npx screenshot-studi
 |---|---|
 | `describe_listing` | Learn the galleries, cards, captures, headlines and output files. Call it first. |
 | `check` | Validate every file in a second. Run it after every edit. |
+| `explain_card` | Resolve inherited settings, translations, capture sizes and bounds before changing a layout. |
+| `review` | Check the current renders against published cards without writing anything. |
+| `record_tour` | Start, mark shots between emulator taps, then finish for a TypeScript draft. |
 | `render_card` | See one card. Its `layout` gives every device, the headline and each callout in card pixels. |
 | `export` | Render and check everything, and write the images. |
-| `view_image` | Look at a card, a capture, or `en-US/contact-phone.jpg` (the whole strip at once). |
+| `view_image` | Look at a card, a capture, or the gallery’s `contactSheets[locale]` path from `describe_listing` when available. |
 | `emulator_screen`, `emulator_tap` | See and move around the app on the capture emulator (section 6). |
 
 Without MCP, the CLI does the same: `check`, `export --gallery phone --card home`, `export`, `screen`; add `--json` for
@@ -116,14 +119,14 @@ Judge every card, then the contact sheet, against this:
   phones floating in space.
 - **One idea per card.** A short benefit headline ("Know when a page changes"), not a feature name ("Change
   detection"), one highlighted phrase, one supporting line. Readable at thumbnail size.
-- **One system.** Every card shares a structure; vary one thing, not the composition. The strip reads as one.
+- **One system.** Keep the type and palette consistent. Vary the device position or scale when it helps tell the story. The strip reads as one.
 - **Real screens only.** Never paint or fake UI; fictional but believable data; a clean 9:41 status bar.
 - **Order.** The first two cards show the core value; then one feature per card; a light/dark pair; tablets last.
 
 ## 8. Before you finish
 
 - `check` shows no errors and `export` no warnings (or each remaining warning is one the user chose to keep).
-- You looked at every card and at the contact sheet of each language.
-- Tell the user what changed and which images to look at (`store-listing/en-US/contact-phone.jpg`), and anything you
+- Inspect every card and each available contact sheet. Before publishing to Fastlane, inspect `export --fastlane --dry-run --json`.
+- Tell the user what changed and which images to look at (use the actual contact sheet path when available), and anything you
   couldn't do (missing captures, languages left untranslated).
 - `store-listing/` is the source; commit it. Rendered images regenerate with `export`.

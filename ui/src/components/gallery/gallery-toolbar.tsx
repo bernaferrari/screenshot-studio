@@ -22,7 +22,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Choice } from "@/components/common";
 import { language, plural } from "@/lib/format";
-import { cardsFor, type ProjectModel } from "@/lib/project";
+import { Reorder } from "./inspector/reorder";
+import { cardsFor, type ProjectSession, type ProjectModel } from "@/lib/project";
 import type { Route } from "@/lib/route";
 
 const galleryIcon = (kind: string) =>
@@ -36,7 +37,7 @@ const galleryIcon = (kind: string) =>
 
 /** Which gallery, language and source to show, and how: store page, joined, preview size. */
 export function GalleryToolbar({
-  model,
+  model, session, close,
   route,
   kind,
   locale,
@@ -46,6 +47,8 @@ export function GalleryToolbar({
   onHeight,
 }: {
   model: ProjectModel;
+  session: ProjectSession;
+  close(): void;
   route: Route;
   kind: string;
   locale: string;
@@ -171,7 +174,7 @@ export function GalleryToolbar({
           hint="See the cards on a store page"
         >
           <Store />
-          <span>Store</span>
+          <span>Store preview</span>
         </ViewToggle>
         {!route.store && (
           <>
@@ -184,8 +187,9 @@ export function GalleryToolbar({
               hint="Show the cards edge to edge, as the store carousel does"
             >
               <GalleryHorizontal />
-              <span>Joined</span>
+              <span>Edge to edge</span>
             </ViewToggle>
+            <Reorder key={JSON.stringify([model.base,kind,model.galleries])} {...{model,session,kind,locale,onClose:close}} />
             <div role="group" aria-label="Preview zoom" className="ml-auto flex items-center gap-1 text-muted-foreground">
               <Label htmlFor="preview-height" className="sr-only">
                 Preview size

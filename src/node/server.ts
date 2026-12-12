@@ -12,6 +12,7 @@ import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
 import {inside, createWorkspaceStore} from './workspace/store';
 import {findListing, readJson, STUDIO_DIR, themeScript} from './project';
+import {themes} from './init';
 import {stripTypes} from './typescript';
 import {LOCALE, withoutMeta} from '../core/gallery';
 import {compileTheme} from './tailwind';
@@ -120,6 +121,20 @@ export function serve(root: string, port = 0, {editable = false, workspace = nul
     try {
       if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(request.headers.host || '')) { response.writeHead(403).end('Use the local Studio address'); return; }
       const pathname = decodeURIComponent(new URL(request.url || '/', 'http://local').pathname);
+      // Theme comparisons are read-only. The original listing still supplies the card and captures.
+      if (pathname.startsWith('/__studio_themes/') && ['GET', 'HEAD'].includes(request.method || '')) {
+        const names = themes().map(theme => theme.name);
+        if (pathname === '/__studio_themes/index.json') {
+          response.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify(names));
+          return;
+        }
+        const match = /^\/__studio_themes\/([a-z0-9-]+)(\/(?:theme\.(?:js|css)|studio\/layouts\.css|assets\/[^/]+\.woff2))$/.exec(pathname);
+        if (!match || !names.includes(match[1])) { response.writeHead(404).end(); return; }
+        const folder = path.join(STUDIO_DIR, '..', 'themes', match[1]);
+        if (match[2] === '/studio/layouts.css') await serveFile(STUDIO_DIR, '/layouts.css', {editable: false});
+        else await serveFile(folder, match[2], {editable: false, listingRoot: folder});
+        return;
+      }
       if (hub && await hub(request, response, pathname, serveFile)) return;
       const own = studioFile(pathname);
       if (own !== null) await serveFile(STUDIO_DIR, own, {editable: false});

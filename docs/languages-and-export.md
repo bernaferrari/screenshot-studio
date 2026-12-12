@@ -39,13 +39,14 @@ It writes `<locale>/<gallery>/NN-feature.jpg` (or each card's `file`), a contact
 | `--locale`, `--gallery`, `--card` | Only that language, gallery or card; `--card` takes the card's feature name (with `--gallery`) or its index from 0 |
 | `--strict` | Warnings fail the export |
 | `--prune` | Deletes previously generated images that are obsolete and still match their recorded contents |
-| `--fastlane` | Writes fastlane metadata (below) |
+| `--fastlane` | Writes Fastlane images and metadata. See the scope rules below. |
+| `--dry-run` | Renders and lists the proposed file operations without publishing, including the report. |
 | `--jobs` | How many cards render at once, each in a browser of its own (default: up to 4, one per CPU). The images and the order of the output are the same at any number |
 | `--json` | Prints every file written, each card's notes, the warnings and the per-language tally as JSON |
 
 The exporter stages the selected languages together. A rendering error or a failed `--strict` check leaves the previous images, manifests and fastlane files in place. If a write fails during publication, some files may already have changed. Fix the error and rerun the export.
 
-Every export also writes `export-report.json` beside `gallery.json`: the same result, with when it finished and which options it ran with. The editor's Review reads it. An export of some languages, one gallery or one card replaces only what it rendered there (and marks the report `partial`), so the rest of the last full export stays in review. The `lastRun` field counts only the cards and locales rendered by that invocation. Structured `diagnostics` give the file and card coordinates for findings, including when `writeAssets` is disabled. A failed attempt is recorded separately when a successful report already exists.
+Every publishing export also writes `export-report.json` beside `gallery.json`: the same result, with when it finished and which options it ran with. The editor's Review reads it. An export of some languages, one gallery or one card replaces only what it rendered there (and marks the report `partial`), so the rest of the last full export stays in review. The `lastRun` field counts only the cards and locales rendered by that invocation. Structured `diagnostics` give the file and card coordinates for findings, including when `writeAssets` is disabled. A failed attempt is recorded separately when a successful report already exists.
 
 Each locale keeps its generated image paths and content hashes in `.studio-outputs.json`. A complete export of that locale checks for retired outputs. Images created with an older studio version enter the record when you next render them.
 
@@ -80,7 +81,7 @@ Each card renders with `html[data-strip]` set to `first`, `middle`, `last` or `o
 
 ## fastlane and F-Droid
 
-`--fastlane` writes `fastlane/metadata/android/<locale>/{title,short_description,full_description}.txt` from each language's `listing.json`, and the phone cards as lossless `images/phoneScreenshots/1.png, 2.png…` (the folder is replaced only when the export succeeds):
+`--fastlane` writes `fastlane/metadata/android/<locale>/{title,short_description,full_description}.txt` from each language's `listing.json`, and the phone cards as lossless `images/phoneScreenshots/1.png, 2.png…` using these settings.
 
 ```json
 "fastlane": {
@@ -93,4 +94,14 @@ Each card renders with `html[data-strip]` set to `first`, `middle`, `last` or `o
 
 `screenshotLocales` may be `"all"`; `locales` maps a studio language to fastlane's name for it.
 
-Use a single folder name for each language mapping. Each custom screenshot path must point to a subfolder of that language’s metadata folder, including when it follows a symbolic link. Keep fastlane destinations outside the source listing. The exporter replaces all images in each custom screenshot folder, so give every gallery a dedicated folder.
+Use a single folder name for each language mapping. Each custom screenshot path must point to a subfolder of that language’s metadata folder, including when it follows a symbolic link. Keep fastlane destinations outside the source listing. Give every gallery a dedicated folder.
+
+Run `npx screenshot-studio export --fastlane --dry-run --json` to inspect `changes` before publishing. A single card or README strip stays local. A gallery export writes only that gallery’s Fastlane screenshots. A full export also writes nonblank store text. Starter placeholders block Fastlane publication.
+
+Keep `<locale>/.studio-fastlane.json` with the listing. It records hashes of published files. A later export can retire obsolete, unchanged screenshots in the selected folders. It keeps unrelated images and warns about them because Fastlane could still upload them. A conflicting edit or a different file at a numbered destination stops publication. Back up and move the conflicting file, or select another destination. This also applies to older projects without a record.
+
+## Review changes before publishing
+
+`npx screenshot-studio review --json` checks the files first. If validation succeeds it renders the listing in temporary storage, compares cards against their current exports and reports findings in order of severity. Errors and warnings give a nonzero exit status. Informational notes and visual changes alone do not block readiness.
+
+`changes` lists new, resized or unreadable previous images and cards with a visible change. The percentage counts pixels where any RGBA channel differs by more than 12 on a thumbnail up to 512 pixels on its longest side. Use it to decide which cards to inspect first. The full-size images and the previous export report stay untouched.

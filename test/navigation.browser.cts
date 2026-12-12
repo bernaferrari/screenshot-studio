@@ -43,6 +43,14 @@ function png(width, height) {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+// Keep one browser process for this suite. Each test owns a new, isolated browser context.
+let suiteBrowser;
+async function newContext() {
+  if (!suiteBrowser?.isConnected()) suiteBrowser = await chromium.launch();
+  return suiteBrowser.newContext({viewport: {width: 1400, height: 1000}});
+}
+test.after(async () => { await suiteBrowser?.close(); });
+
 async function setup(t) {
   const root = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), "studio-shadcn-")),
@@ -124,7 +132,7 @@ async function setup(t) {
       editable: true,
       selectFolder: async () => library,
     }),
-    browser = await chromium.launch();
+    context = await newContext();
   t.after(async () => {
     if (/callout|mobile/.test(t.name))
       await page
@@ -135,13 +143,11 @@ async function setup(t) {
             "-test.png",
         })
         .catch(() => {});
-    await browser.close();
+    await context.close();
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });
   });
-  const page = await browser.newPage({
-      viewport: { width: 1400, height: 1000 },
-    }),
+  const page = await context.newPage(),
     base = `http://127.0.0.1:${server.address().port}`,
     errors = [];
   page.setDefaultTimeout(8000);
@@ -612,9 +618,9 @@ test("mobile Sidebar Sheet, keyboard search, saved preview and dark mode work wi
 });
 
 test("the compiled UI opens a shadcn launch screen directly from disk", async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage();
+  const context = await newContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
   await page.goto(pathToFileURL(path.join(__dirname, "../studio/index.html")).href);
   await page
     .getByText("Open your screenshot workspace", { exact: true })
@@ -1583,6 +1589,16 @@ test('an open inspector switches to a newly captured localized screen', async t 
   assert.match(await capture.locator('img').getAttribute('src'), /de-DE\/raw/);
 });
 
+async function dragNumber(page, field, pixels) {
+  await field.scrollIntoViewIfNeeded();
+  const box = await field.boundingBox();
+  const x = Math.floor(box.x + box.width / 2);
+  const y = Math.floor(box.y + box.height / 2);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + pixels, y, {steps: 5});
+}
+
 test('changing magnification preserves a pinned crop and its element anchor', async t => {
   const {page, base, projects, roots, write} = await setup(t);
   const file = roots[0] + '/store-listing/gallery.json';
@@ -1593,7 +1609,10 @@ test('changing magnification preserves a pinned crop and its element anchor', as
   await page.goto(base + projects[0].editorURL + '?view=gallery');
   await page.getByRole('button', {name: 'Pick callout', exact: true}).click();
   const dialog = page.getByRole('dialog', {name: 'Pick a callout'});
-  await dialog.getByLabel('Magnification').fill('1.5');
+  const mag = dialog.getByLabel('Magnification');
+  await dragNumber(page, mag, 30);
+  await page.mouse.up();
+  assert.equal(await mag.inputValue(), '1.5');
   await dialog.getByRole('button', {name: "Save as this card's callout"}).click();
   await dialog.waitFor({state: 'hidden'});
   assert.deepEqual(JSON.parse(fs.readFileSync(file)).phone[0].callouts[0], {...crop, mag: 1.5});
@@ -1738,4 +1757,264 @@ test('editing the first word of a reference card keeps both copy fields availabl
   await body.press('Control+Enter');
   await inspector.getByText('Saved', {exact: true}).waitFor();
   assert.deepEqual(JSON.parse(fs.readFileSync(file)), {hello: {title: 'Hello', body: 'More detail'}});
+});
+
+test('device composition compares drafts, undoes and saves only the selected card', async t => {
+  const f = await setup(t);
+  const {page, base, projects, roots} = f;
+  await page.goto(base + projects[0].editorURL + '?view=gallery');
+  await active(page).getByRole('button', {name: 'Inspect Hello', exact:true}).click();
+  await page.getByRole('button', {name: 'Position device'}).click();
+  const dialog = page.getByRole('dialog', {name: 'Position device'});
+  const compare = dialog.getByRole('button', {name:'Compare', exact:true});
+  assert.equal(await dialog.getByTitle('Saved composition').count(), 0);
+  await compare.click();
+  await dialog.getByTitle('Saved composition').waitFor();
+  await dialog.getByLabel('Compare theme').selectOption('paper');
+  await page.waitForFunction(() => document.querySelector('iframe[title="Saved composition"]')?.contentDocument?.querySelector('link[href$="/paper/theme.css"]'));
+  await compare.click();
+  const choose = name => dialog.getByRole('button', {name, exact:true}).click();
+  const selectedMode = async name => {
+    const option = dialog.getByRole('button', {name, exact:true});
+    assert.equal(await option.getAttribute('aria-pressed'), 'true');
+    if (name !== 'Custom') await option.locator('img').waitFor();
+  };
+  await choose('Full device');
+  await selectedMode('Full device');
+  await dialog.getByRole('button', {name:'Undo position'}).click();
+  const save = dialog.getByRole('button', {name:'Save position'});
+  assert.equal(await save.isDisabled(), true);
+  await dialog.getByRole('button', {name:'Redo position'}).click();
+  const width = dialog.getByLabel('width percentage');
+  const full = Number(await width.inputValue());
+  const left = dialog.getByLabel('left percentage');
+  const x = await left.boundingBox();
+  const y = await dialog.getByLabel('top percentage').boundingBox();
+  assert.ok(x.y === y.y && x.x < y.x);
+  await choose('Left');
+  assert.equal(await left.inputValue(), '5');
+  await choose('Close-up');
+  await selectedMode('Close-up');
+  assert.ok(Number(await width.inputValue()) > full + 10);
+  assert.equal(await left.inputValue(), '5');
+  await choose('Right');
+  assert.equal(Number(await left.inputValue()) + Number(await width.inputValue()), 95);
+  await choose('Center');
+  await choose('Full device');
+  assert.equal(await dialog.getByRole('slider').count(), 0);
+  await dragNumber(page, width, 20);
+  assert.equal(Number(await width.inputValue()), full + 2);
+  assert.equal(Number(await left.inputValue()), (98 - full) / 2);
+  await page.mouse.up();
+  await dialog.getByRole('button', {name:'Undo position'}).click();
+  assert.equal(Number(await width.inputValue()), full);
+  await page.keyboard.down('Shift');
+  await dragNumber(page, left, 10);
+  await page.keyboard.up('Shift');
+  assert.equal(Number(await left.inputValue()), (100 - full) / 2 + 10);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(Number(await left.inputValue()), (100 - full) / 2);
+  await width.click();
+  await page.keyboard.type('61');
+  await width.press('Enter');
+  assert.equal(await width.inputValue(), '61');
+  await selectedMode('Custom');
+  await dialog.getByRole('button', {name:'Undo position'}).click();
+  assert.equal(Number(await width.inputValue()), full);
+  await save.click({timeout: 35000});
+  await dialog.waitFor({state: 'hidden'});
+  const gallery = JSON.parse(fs.readFileSync(path.join(roots[0], 'store-listing/gallery.json')));
+  assert.deepEqual(gallery.phone[0].placement, {left:(100-full)/2, top:35, width:full});
+  assert.equal(gallery.tablet7[0].placement, undefined);
+});
+
+test('editing one headline keeps unrelated gallery previews mounted', async t => {
+  const f = await setup(t);
+  addViewerGallery(f, 2);
+  const {page, base, projects, roots, write} = f;
+  await page.goto(base + projects[0].editorURL + '?view=gallery');
+  await page.locator('.live-indicator[data-state=live]').waitFor();
+  const frames = active(page).locator('iframe.preview-ready');
+  await frames.nth(1).waitFor();
+  const previous = await frames.evaluateAll(nodes => nodes.map(n => n.src));
+  const file = roots[0] + '/store-listing/en-US/copy.json';
+  const copy = JSON.parse(fs.readFileSync(file));
+  copy.hello.title = 'Updated';
+  write(file, copy);
+  await page.waitForFunction(old => {
+    const frames = document.querySelectorAll('.editor-view:not([hidden]) iframe.preview-ready');
+    return frames.length === 2 && frames[0].src !== old;
+  }, previous[0]);
+  assert.equal(await frames.nth(1).evaluate(n => n.src), previous[1]);
+});
+
+test('reorder moves inherited overrides with their base card and preserves the schema', async t => {
+  const f = await setup(t);
+  addViewerGallery(f, 2);
+  const {page, base, projects, roots, write} = f;
+  const file = roots[0] + '/store-listing/gallery.json';
+  const gallery = JSON.parse(fs.readFileSync(file));
+  gallery.$schema = 'https://example.org/gallery.json';
+  gallery.tablet7 = {inherits:'phone', cards:[{layout:'big'}, {layout:'hang'}]};
+  write(file, gallery);
+  await page.goto(base + projects[0].editorURL + '?view=gallery');
+  await active(page).getByRole('button', {name:'Inspect Hello', exact:true}).click();
+  await page.getByRole('button', {name:'Reorder cards'}).click();
+  await page.getByRole('button', {name:'Move Hello down'}).click();
+  await page.getByRole('button', {name:'Save order'}).click();
+  await page.getByRole('dialog', {name:'Reorder cards'}).waitFor({state:'hidden'});
+  const saved = JSON.parse(fs.readFileSync(file));
+  assert.equal(saved.phone[1].feature, 'hello');
+  assert.equal(saved.tablet7.cards[1].layout, 'big');
+  assert.equal(saved.$schema, gallery.$schema);
+});
+
+test("missing images lead from Languages and Review to the affected localized card", async t => {
+  const {page,base,projects,roots}=await setup(t);
+  fs.unlinkSync(path.join(roots[0],"store-listing/de-DE/raw/phone/home.png"));
+  await page.setViewportSize({width:390,height:830});
+  const editor=base+projects[0].editorURL;
+  for (const view of ["languages","review"]) {
+    await page.goto(editor+"?view="+view);
+    await page.getByRole("button",{name:"Missing captures for German (Germany)"}).click();
+    const dialog=page.getByRole("dialog",{name:/German .*1 missing image/});
+    const search=dialog.getByRole("searchbox",{name:"Search missing images"});
+    await search.fill("unmatched-xyz");
+    await dialog.getByText("No matching screenshots").waitFor();
+    assert.equal(await dialog.getByRole("button",{name:"Copy matches"}).isDisabled(),true);
+    await dialog.getByRole("button",{name:"Clear search"}).click();
+    await search.fill("home");
+    await dialog.getByText("phone/home.png",{exact:true}).waitFor();
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await dialog.getByRole("button",{name:"Open card"}).click();
+    await page.getByRole("region",{name:"Hello card"}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("locale"),"de-DE");
+  }
+});
+
+test("mobile reorder fits both arrow controls, previews the order and can cancel", async t=>{
+  const f=await setup(t);
+  addViewerGallery(f,2);
+  const {page,base,projects,roots}=f;
+  const file=path.join(roots[0],"store-listing/gallery.json");
+  const before=fs.readFileSync(file,"utf8");
+  await page.setViewportSize({width:390,height:830});
+  await page.goto(base+projects[0].editorURL+"?view=gallery");
+  await page.getByRole("button",{name:"View options"}).click();
+  await page.getByRole("button",{name:"Reorder cards"}).click();
+  const dialog=page.getByRole("dialog",{name:"Reorder cards"});
+  assert.equal(await dialog.locator("iframe").count(),2);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await dialog.getByRole("button",{name:"Move Hello down"}).click();
+  await dialog.getByRole("button",{name:"Undo reorder"}).click();
+  assert.equal(await dialog.getByRole("button",{name:"Save order"}).isDisabled(),true);
+  await dialog.getByRole("button",{name:"Redo reorder"}).click();
+  assert.equal(await dialog.getByRole("button",{name:"Save order"}).isEnabled(),true);
+  await dialog.getByRole("button",{name:"Cancel"}).click();
+  assert.equal(fs.readFileSync(file,"utf8"),before);
+});
+
+test("device handles resize a draft, preserve it on mobile and support keyboard undo",async t=>{
+  const {page,base,projects}=await setup(t);
+  await page.goto(base+projects[0].editorURL+"?view=gallery");
+  await active(page).getByRole("button",{name:"Inspect Hello",exact:true}).click();
+  await page.getByRole("button",{name:"Position device"}).click();
+  const dialog=page.getByRole("dialog",{name:"Position device"});
+  await dialog.getByRole("button",{name:"Full device"}).click();
+  const save=dialog.getByRole("button",{name:"Save position"});
+  await page.waitForFunction(()=>document.querySelector('[role=dialog] iframe[title="New composition"]')?.contentDocument?.documentElement?.dataset.ready);
+  const width=dialog.getByLabel("width percentage");
+  const original=Number(await width.inputValue());
+  const handle=await dialog.locator('[data-resize="bottom-right"]').boundingBox();
+  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x+handle.width/2-21,handle.y+handle.height/2,{steps:5});
+  await page.mouse.up();
+  const resized=Number(await width.inputValue());
+  assert.ok(resized<original-3);
+  await page.setViewportSize({width:390,height:830});
+  await page.waitForFunction(()=>matchMedia("(max-width: 400px)").matches);
+  await dialog.locator("input[type=number]").last().scrollIntoViewIfNeeded();
+  assert.equal(Number(await width.inputValue()),resized);
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.ok(await dialog.locator("[data-device-canvas]").evaluate(el=>el.getBoundingClientRect().top>=0));
+  await dialog.getByRole("button",{name:"Compare",exact:true}).focus();
+  await page.keyboard.press("Control+z");
+  assert.equal(Number(await width.inputValue()),original);
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(Number(await width.inputValue()),resized);
+  await save.click();
+  await dialog.waitFor({state:"hidden"});
+  await page.locator(".inspector-sheet").waitFor();
+});
+
+test("overlapping devices can be selected, edited, undone and reset independently", async t=>{
+  const {page,base,projects,roots,write}=await setup(t);
+  const listing=path.join(roots[0],"store-listing");
+  const file=path.join(listing,"gallery.json");
+  const gallery=JSON.parse(fs.readFileSync(file));
+  const card=gallery.phone[0];
+  const raw=card.raw;
+  delete card.raw;
+  card.devices=[{raw,role:"back",label:"Back"},{raw,role:"front",label:"Front"}];
+  card.placement={left:10,top:31,width:44}; // Existing single-position file on a multi-device card.
+  gallery.tablet7={inherits:"phone",cards:[{layout:"pair"}]};
+  write(file,gallery);
+  fs.appendFileSync(path.join(listing,"theme.css"),".front{left:160px;top:280px;width:160px;z-index:4}");
+  const url=base+projects[0].editorURL+"?view=gallery&kind=phone&card=0";
+  const dialog=page.getByRole("dialog",{name:"Position devices"});
+  const action=name=>dialog.getByRole("button",{name,exact:true});
+  const canvas=dialog.locator("[data-device-canvas]");
+  const left=dialog.getByLabel("left percentage");
+  async function open() {
+    await page.goto(url);
+    await page.getByRole("button",{name:"Position devices"}).click();
+    await dialog.locator("img").first().waitFor();
+    await page.waitForTimeout(200);
+  }
+  async function save(){
+    await action("Save positions").click();
+    await dialog.waitFor({state:"hidden"});
+    return JSON.parse(fs.readFileSync(file));
+  }
+  await open();
+  const rect=await canvas.boundingBox();
+  // Start in the overlap. Paint order determines the target even with identical captures.
+  const x=rect.x+rect.width*.47,y=rect.y+rect.height*.5;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+rect.width*.1,y,{steps:5});
+  await page.mouse.up();
+  assert.equal(await action("Device 2, Front").getAttribute("aria-pressed"),"true");
+  assert.ok(Math.abs(Number(await left.inputValue())-50)<.5);
+  const snappedTop=Number(await dialog.getByLabel("top percentage").inputValue());
+  assert.ok(Math.abs(snappedTop-35)<1);
+  await action("Right").click();
+  assert.equal(await left.inputValue(),"55");
+  await action("Device 1, Back").click();
+  assert.equal(await left.inputValue(),"10");
+  await action("Left").click();
+  await action("Device 2, Front").click();
+  await action("Undo position").click();
+  assert.equal(await action("Device 1, Back").getAttribute("aria-pressed"),"true");
+  assert.equal(await left.inputValue(),"10");
+  await action("Redo position").click();
+  const saved=await save();
+  assert.deepEqual(saved.phone[0].placements,[{left:5,top:31,width:44},{left:55,top:snappedTop,width:40}]);
+  assert.deepEqual(saved.phone[0].devices,card.devices);
+  assert.equal(saved.phone[0].placement,undefined);
+  assert.deepEqual(saved.tablet7,gallery.tablet7);
+  await open();
+  await action("Device 2, Front").click();
+  assert.equal(await left.inputValue(),"55");
+  await action("Reset selected device").click();
+  const reset=await save();
+  assert.deepEqual(reset.phone[0].placements,[saved.phone[0].placements[0],null]);
+  await open();
+  await action("Device 2, Front").click();
+  assert.equal(await left.inputValue(),"40");
+  await action("Center").click();
+  await action("Cancel").click();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)),reset);
 });

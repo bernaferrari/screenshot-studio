@@ -16,6 +16,7 @@ test('init finds fastlane screenshots in every language and maps them onto one s
     for (const locale of ['en-US', 'de-DE', 'zh-CN']) {
       const folder = path.join(app, 'fastlane/metadata/android', locale, 'images/phoneScreenshots');
       fs.mkdirSync(folder, {recursive: true});
+      fs.writeFileSync(path.join(folder, '../../full_description.txt'), locale + ' description\n');
       for (const [i, file] of fs.readdirSync(path.join(DEMO, locale, 'raw/phone')).sort().entries()) fs.copyFileSync(path.join(DEMO, locale, 'raw/phone', file), path.join(folder, `${i + 1}.jpg`));
     }
     const run = spawnSync(process.execPath, [STUDIO, 'init', '--name', 'Demo'], {cwd: app, encoding: 'utf8'});
@@ -23,6 +24,9 @@ test('init finds fastlane screenshots in every language and maps them onto one s
     assert.match(run.stdout, /Translate them into the empty fields of de-DE\/copy.json, zh-CN\/copy.json/);
     const listing = path.join(app, 'store-listing');
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(listing, 'studio.json'), 'utf8')).locales, ['en-US', 'de-DE', 'zh-CN']);
+    assert.ok(fs.existsSync(path.join(app, '.agents/skills/store-screenshots/SKILL.md')));
+    for (const locale of ['en-US','de-DE','zh-CN'])
+      assert.equal(JSON.parse(fs.readFileSync(path.join(listing, locale, 'listing.json'))).fullDescription, locale + ' description');
     const raws = fs.readdirSync(path.join(listing, 'en-US/raw/phone')).sort();
     for (const locale of ['de-DE', 'zh-CN']) {
       assert.deepEqual(fs.readdirSync(path.join(listing, locale, 'raw/phone')).sort(), raws, `${locale} has the same captures`);

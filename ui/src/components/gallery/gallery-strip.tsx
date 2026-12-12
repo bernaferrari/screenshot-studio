@@ -30,6 +30,7 @@ interface StripProps {
   source: Source;
   joined: boolean;
   revision: string;
+  cardRevision(card: GalleryCard): string;
   exportRevision: number;
   selected: number | null;
   onSelect(index: number): void;
@@ -198,6 +199,7 @@ const PreviewCard = memo(function PreviewCard({
   height,
   source,
   revision,
+  cardRevision,
   exportRevision,
   joined,
   selected,
@@ -295,7 +297,7 @@ const PreviewCard = memo(function PreviewCard({
             index,
             height,
             source,
-            revision,
+            revision: cardRevision(card),
             exportRevision,
           }}
           className={joined ? "rounded-none" : "rounded-lg ring-1 ring-black/5"}

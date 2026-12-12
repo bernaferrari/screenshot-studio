@@ -6,11 +6,11 @@ Agents that don't load skills can start from [`llms.txt`](../llms.txt), which sh
 
 ## The skill
 
-`npx screenshot-studio init` installs a skill at `.claude/skills/store-screenshots/SKILL.md` in the app (from `skills/store-screenshots/SKILL.md` here). Claude Code picks it up when you ask for store screenshots, a Play or App Store listing, README images, or a translation of them. It covers setup, which file to edit for what, the loop below, what a good card looks like, and what to check before finishing.
+`npx screenshot-studio init` installs the skill at `.agents/skills/store-screenshots/SKILL.md` and `.claude/skills/store-screenshots/SKILL.md` in the app (from `skills/store-screenshots/SKILL.md` here). Claude Code picks it up when you ask for store screenshots, a Play or App Store listing, README images, or a translation of them. It covers setup, which file to edit for what, the loop below, what a good card looks like, and what to check before finishing.
 The studio keeps it current: after an update, `check` says when the app's copy is older, and `init` refreshes it
 (nothing else in the app changes). Delete its `Installed by screenshot-studio` line to make it your own; then it is left alone.
 
-Other agents can read the same file: point them at it, or copy it where they look for instructions.
+Codex can discover the copy in `.agents/skills`. Each copy can be customized independently.
 
 ## The MCP server
 
@@ -24,9 +24,12 @@ Run it from the app's repository. Other MCP clients take the same command: `npx`
 |---|---|
 | `describe_listing` | The galleries and their sizes, every card (layout, captures, headline, output file), the languages and theme files. Start here. |
 | `check` | The file check, in a second: each problem with what to do about it |
+| `explain_card` | Inspect a card’s resolved layout, translated words, fallback sources, capture dimensions and bounds. Pass the same arguments as `render_card`. |
+| `review` | Render without publishing and see prioritized findings and visual changes. |
+| `record_tour` | Collect emulator taps into a TypeScript tour draft. See [Capturing](capture.md). |
 | `render_card` | Renders one card (`gallery`, `card` by its feature name or index, optional `locale`) and returns the image, with its notes, where everything landed (`layout`: each device, the headline and each callout in card pixels), or why it failed |
-| `export` | Renders and checks everything (optionally one `locale` or `gallery`, `strict`) and writes the images |
-| `view_image` | Shows an image in `store-listing/`: a card, a capture, or `en-US/contact-phone.jpg` for the whole strip |
+| `export` | Renders and checks everything (optionally one `locale` or `gallery`, `strict`) and writes the images. Set `dryRun` to preview file operations and visual changes without writing. |
+| `view_image` | Shows an image in `store-listing/`: a card, a capture, or the path in `describe_listing` under `galleries[gallery].contactSheets[locale]` for the strip (null when disabled) |
 | `emulator_screen` | The capture emulator: a screenshot and every element on screen with its label, ID and bounds, the tappable ones marked. The labels are what a tour's `d.tap("…")` takes |
 | `emulator_tap` | Taps a label, a point `x,y`, or `back` on the capture emulator and returns the screen after, so an agent can find the screens a tour should capture |
 

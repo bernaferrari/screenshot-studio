@@ -1,6 +1,6 @@
 // Everything one card needs before anything is drawn: the listing's files, the card with its words in this
 // language, and the app's theme.
-import {cardsFor, withCopy, withoutMeta} from '../core/gallery';
+import {cardsFor, devicesFor, withCopy, withoutMeta} from '../core/gallery';
 import type {Card, CardReport, Copy, Galleries, Profile, Profiles, StudioConfig, Theme} from '../core/types';
 
 export async function json<T>(file: string): Promise<T>;
@@ -54,7 +54,24 @@ export async function loadCard(q: URLSearchParams): Promise<Loaded> {
   const {card: slide, missing} = withCopy(cards[index], kind, copy || {}, fallback);
   // The app's theme sits beside the studio folder and loads at runtime (the build keeps it external). A theme may be
   // CSS alone, without a theme.ts (the server answers ../theme.js with it, stripped of its types).
-  const theme: Theme = (await fetch('../theme.js', {method: 'HEAD'})).ok ? (await import(/* @vite-ignore */ '../theme.js' as string)).default || {} : {};
+  const look = q.get('look');
+  const folder = look && /^[a-z0-9-]+$/.test(look) ? `/__studio_themes/${look}` : '..';
+  if (folder !== '..') {
+    // A custom theme may use a different layout vocabulary. Supply a standard layout for comparisons only.
+    if (!/\b(big|hang|duo)\b/.test(slide.layout || '')) {
+      const devices = devicesFor(slide);
+      slide.layout = `${slide.layout || ''} ${devices.length > 1 ? 'duo' : 'big'}`.trim();
+      if (devices.length > 1) slide.devices = devices.map((device, i) => ({...device, role: i ? 'secondary' : 'primary'}));
+    }
+    const sheet = document.querySelector<HTMLLinkElement>('link[href="../theme.css"]')!;
+    await new Promise<void>((resolve, reject) => {
+      sheet.onload = () => resolve();
+      sheet.onerror = () => reject(new Error(`Cannot preview theme ${look}`));
+      sheet.href = folder + '/theme.css';
+    });
+  }
+  const script = folder + '/theme.js';
+  const theme: Theme = (await fetch(script, {method: 'HEAD'})).ok ? (await import(/* @vite-ignore */ script)).default || {} : {};
   return {
     config, profiles, locale, defaultLocale, kind, profile, index, slide, theme,
     slides: cards.map(card => withCopy(card, kind, copy || {}, fallback).card),

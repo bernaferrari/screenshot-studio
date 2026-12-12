@@ -6,8 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { ScrubNumber } from "@/components/ui/scrub-number";
 import type { Pick, PickEvent } from "@/lib/callout";
 import type { Callout } from "@/lib/types";
 
@@ -23,43 +22,36 @@ export function CalloutSettings({
   pick,
   value,
   dispatch,
+  onCopy,
 }: {
   pick: Pick;
   value: Callout | null;
+  onCopy(): void;
   dispatch: Dispatch<PickEvent>;
 }) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label htmlFor="mag">Magnification</Label>
-          <Input
-            id="mag"
-            type="number"
-            min="1"
-            max="3"
-            step="0.01"
-            value={pick.mag}
-            onChange={(e) =>
-              dispatch({ type: "set", field: "mag", value: e.target.value })
-            }
-            required
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="radius">Corner radius</Label>
-          <Input
-            id="radius"
-            type="number"
-            min="0"
-            step="1"
-            value={pick.radius}
-            onChange={(e) =>
-              dispatch({ type: "set", field: "radius", value: e.target.value })
-            }
-            required
-          />
-        </div>
+      <div className="grid gap-2">
+        {(["mag", "radius"] as const).map((field) => {
+          const mag = field === "mag";
+          const update = (value: string) =>
+            dispatch({ type: "set", field, value });
+          return (
+            <ScrubNumber
+              key={field}
+              label={mag ? "Magnification" : "Corner radius"}
+              unit={mag ? "×" : "px"}
+              min={mag ? 1 : 0}
+              max={mag ? 3 : undefined}
+              step={mag ? 0.01 : 1}
+              value={pick[field]}
+              onTextChange={update}
+              onPreview={(n) => update(String(n))}
+              onCancel={() => update(pick[field])}
+              onCommit={(n) => update(String(n))}
+            />
+          );
+        })}
       </div>
       <Collapsible>
         <CollapsibleTrigger
@@ -76,30 +68,34 @@ export function CalloutSettings({
           Precise selection
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 pt-3">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,148px),1fr))] gap-2">
             {boxFields.map(([key, label]) => (
-              <div key={key} className="space-y-2">
-                <Label htmlFor={`box-${key}`}>{label}</Label>
-                <Input
-                  id={`box-${key}`}
-                  type="number"
-                  min={key === "w" || key === "h" ? 1 : 0}
-                  step="1"
-                  value={pick.box?.[key] ?? 0}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "edit",
-                      key,
-                      value: Number(e.target.value),
-                    })
-                  }
-                />
-              </div>
+              <ScrubNumber
+                key={key}
+                label={label}
+                unit="px"
+                min={key === "w" || key === "h" ? 1 : 0}
+                step={1}
+                value={pick.box?.[key] ?? 0}
+                onTextChange={(text) =>
+                  dispatch({ type: "edit", key, value: Number(text) })
+                }
+                onCommit={(value) => dispatch({ type: "edit", key, value })}
+              />
             ))}
           </div>
           <pre className="max-h-40 overflow-auto rounded-md bg-muted p-3 text-[10px]">
             {value ? JSON.stringify(value, null, 2) : "Draw a selection"}
           </pre>
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            onClick={onCopy}
+            disabled={!value}
+          >
+            Copy JSON
+          </Button>
         </CollapsibleContent>
       </Collapsible>
     </>

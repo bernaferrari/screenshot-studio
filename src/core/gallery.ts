@@ -4,7 +4,7 @@
 // Words live per language in ../<locale>/copy.json, keyed by card `feature`, with optional
 // "<kind>/<feature>" entries for one device gallery. Missing words fall back to the default
 // locale and are reported, so a half-translated language still renders and is easy to spot.
-import type {Callout, Card, Copy, DeviceSpec, Galleries, Profiles, UiNode, UiTree} from './types';
+import type {Callout, Card, Copy, DevicePlacement, DeviceSpec, Galleries, Profiles, UiNode, UiTree} from './types';
 
 export const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
@@ -59,6 +59,11 @@ export function copyKeys(galleries: Galleries, defaultCopy: Copy = {}): string[]
 
 /** Devices on a card: `devices` when several, otherwise the single `raw` capture; none for art-only cards. */
 export const devicesFor = (card: Card): DeviceSpec[] => card.devices || (card.raw ? [{raw: card.raw, ...(card.frame ? {frame: card.frame} : {})}] : []);
+
+/** Preserve single-device files and older cards that only positioned their first device. */
+export function placementsFor(card: Card): (DevicePlacement | null)[] {
+  return devicesFor(card).map((_, i) => card.placements ? card.placements[i] ?? null : i === 0 ? card.placement ?? null : null);
+}
 
 function uniquePaths(paths: (string | undefined)[]): string[] {
   return [...new Set(paths.filter((raw): raw is string => !!raw))];

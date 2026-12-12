@@ -18,12 +18,17 @@ import type {
   StudioConfig,
 } from "./types";
 
-import { cardsFor, requiredCopyFields, withoutMeta } from "../../../src/core/gallery";
+import { cardsFor, requiredCopyFields, withoutMeta, requiredRaws, nodesFile } from "../../../src/core/gallery";
+
+export { boundsFor, plainHeadline } from "../../../src/core/layout";
 
 export {
   cardsFor,
+  withCopy,
+  requiredRaws,
   copyKeys,
   devicesFor,
+  placementsFor,
   encodeAssetPath,
   followCallout,
   nodesFile,
@@ -45,6 +50,8 @@ export interface ProjectModel {
 interface Revisions {
   /** Bumped when every preview must render again (theme, gallery, reference words). */
   all: number;
+  shared: number;
+  captures: Record<string, number>;
   locales: Record<string, number>;
   exports: Record<string, number>;
   storeText: Record<string, number>;
@@ -59,6 +66,7 @@ export interface ProjectSession {
   draft(locale: string): Draft;
   /** Changes when a language's live previews must render again. */
   revision(locale: string): string;
+  cardRevision(locale: string, kind: string, card: Card): string;
   /** Changes when a language's exported images were rewritten. */
   exportRevision(locale: string): number;
   /** Changes when a language's store text (listing.json) changed. */
@@ -127,6 +135,8 @@ export function useProject(
     [drafts, setDrafts] = useState<ReadonlyMap<string, Draft>>(new Map()),
     [revisions, setRevisions] = useState<Revisions>({
       all: 0,
+      shared: 0,
+      captures: {},
       locales: {},
       exports: {},
       storeText: {},
@@ -182,10 +192,13 @@ export function useProject(
   const bump = useCallback(
     (scope: {
       render?: "all" | string[];
+      localFiles?: string[];
       exports?: string[];
       storeText?: string[];
     }) => {
       setRevisions((old) => ({
+        shared: old.shared + (!scope.localFiles && (scope.render === "all" || scope.render?.length) ? 1 : 0),
+        captures: scope.localFiles ? bumpIn(old.captures, scope.localFiles) : old.captures,
         all: old.all + (scope.render === "all" ? 1 : 0),
         locales: Array.isArray(scope.render)
           ? bumpIn(old.locales, scope.render)
@@ -236,7 +249,8 @@ export function useProject(
         // A file mid-write can be invalid JSON for a moment; the next change event brings it back.
         if (!isAbort(e)) console.warn("Live reload:", errorMessage(e));
       }
-      bump(scope);
+      const localFiles = change?.files.every(file => /^[^/]+\/(copy\.json$|raw\/.+)/.test(file)) ? change.files : undefined;
+      bump({...scope, localFiles});
       onFilesChanged?.();
     },
     [base, bump, update, onFilesChanged],
@@ -316,6 +330,13 @@ export function useProject(
   );
 
   const open = model?.base === base ? model : null;
+  // A gallery iframe only needs the saved words for this feature and its own captures.
+  // Other views still use the broader language revision, including the unsaved-copy editor.
+  const copies = new Map<string, Copy>();
+  const savedCopy = (locale: string) => {
+    if (!copies.has(locale)) copies.set(locale, JSON.parse(drafts.get(locale)?.saved || "{}"));
+    return copies.get(locale)!;
+  };
   return {
     model: open,
     error,
@@ -323,6 +344,19 @@ export function useProject(
     drafts,
     draft: (locale) => drafts.get(locale) || empty,
     revision: (locale) => `${revisions.all}.${revisions.locales[locale] || 0}`,
+    cardRevision(locale, kind, card) {
+      const raws = requiredRaws(card);
+      const inputs = [...new Set([locale, open?.reference ?? locale])].map(language => {
+        const copy = savedCopy(language);
+        return [card.sharedCopy === false ? null : copy[card.feature], copy[`${kind}/${card.feature}`],
+          ...raws.flatMap(raw => [raw, nodesFile(raw)].map(name => revisions.captures[`${language}/raw/${name}`] || 0))];
+      });
+      // Keep the words out of preview URLs.
+      let hash = 2166136261;
+      const text = JSON.stringify(inputs);
+      for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+      return `${revisions.shared}.${hash >>> 0}`;
+    },
     exportRevision: (locale) => revisions.exports[locale] || 0,
     storeTextRevision: (locale) => revisions.storeText[locale] || 0,
     reviewRevision: revisions.review,

@@ -58,6 +58,7 @@ export function KeptStrips({
                 source={strip.source}
                 joined={joined}
                 revision={session.revision(strip.locale)}
+                cardRevision={card => session.cardRevision(strip.locale, strip.kind, card)}
                 exportRevision={session.exportRevision(strip.locale)}
                 selected={shown ? selected : null}
                 onSelect={onSelect}

@@ -21,6 +21,7 @@ import type { ReviewIssue } from "@/lib/types";
 import type { FrameState } from "../card-frame";
 import { CardCaptures } from "./card-captures";
 import { CardChecks } from "./card-checks";
+import { Composition } from "./composition";
 import { CardLayout } from "./card-layout";
 import { CardWords } from "./card-words";
 
@@ -35,6 +36,8 @@ interface InspectorProps {
   onClose(): void;
   onMove(direction: number): void;
   onPicker(): void;
+  wide: boolean;
+  onPositionChange(wide:boolean|null):void;
   onView(event: MouseEvent): void;
 }
 
@@ -49,7 +52,7 @@ export function Inspector({
   issues,
   onClose,
   onMove,
-  onPicker,
+  onPicker, wide, onPositionChange,
   onView,
 }: InspectorProps) {
   const cards = cardsFor(model.galleries, kind),
@@ -100,17 +103,6 @@ export function Inspector({
           >
             <Maximize2 />
           </Button>
-          {devicesFor(card).length > 0 && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={card.callouts?.length ? "Edit callout" : "Pick callout"}
-              title={card.callouts?.length ? "Edit callout" : "Pick callout"}
-              onClick={onPicker}
-            >
-              <Crop />
-            </Button>
-          )}
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
           <IconButton
             label="Previous card"
@@ -138,6 +130,16 @@ export function Inspector({
             issues={issues}
             reference={model.reference}
           />
+        )}
+        {devicesFor(card).length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+            {devicesFor(card).some(device => (device.frame ?? profile.frame) !== "none") && (
+              <Composition key={JSON.stringify([model.base, kind, index, locale, card])} {...{model, session, kind, index, locale, card,wide,onPositionChange}} />
+            )}
+            <Button variant="outline" size="sm" onClick={onPicker}>
+              <Crop /> {card.callouts?.length ? "Edit callout" : "Pick callout"}
+            </Button>
+          </div>
         )}
         <CardWords
           session={session}

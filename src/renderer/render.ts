@@ -3,7 +3,9 @@
 // ../theme.js (the listing's theme.ts), and per locale ../<locale>/copy.json (words) and ../<locale>/raw/ (captures).
 // Each step lives in its own module; the theme's hooks run between them: art and compose before captures load,
 // layout once frames have their size, decorate once everything is placed, refit while copy shrinks.
-import {cardWords, plainHeadline} from '../core/layout';
+import {placementsFor} from '../core/gallery';
+import {placeDevice} from './device-placement';
+import {boundsFor, cardWords, plainHeadline} from '../core/layout';
 import type {ThemeContext} from '../core/types';
 import {drawCallouts} from './callouts';
 import {captureLoader, checkBounds, createDevices, depthOf, labelDevices, measure, relative, settleDevices, sizeFrames} from './devices';
@@ -78,8 +80,37 @@ if (theme.compose) await theme.compose(context);
 const locales = await settleDevices(devices, profiles);
 // Borrowed captures in device order, not in the order their requests happened to fail.
 report.fallbackCaptures = devices.filter(d => report.fallbackCaptures.includes(d.spec.raw)).map(d => d.spec.raw);
+// The editor can try a position without writing gallery.json. Use the same frame sizing and checks for both.
+const positions = placementsFor(slide);
+// A separate parameter per device keeps previews addressable without writing the listing.
+devices.forEach((_, i) => {
+  const input = q.get(i ? 'placement' + i : 'placement');
+  if (input === 'auto') positions[i] = null;
+  else if (input) {
+    const parts = input.split(',').map(Number);
+    if (parts.length === 3 && parts.every(Number.isFinite) && parts[2] >= 1)
+      positions[i] = {left: parts[0], top: parts[1], width: parts[2]};
+  }
+});
+const place = () => devices.forEach(({node}, i) => {
+  const position = positions[i];
+  if (position) placeDevice(node, position, W, H);
+});
+place();
 sizeFrames(devices, config, layoutWords);
 if (theme.layout) await theme.layout(context);
+place();
+// A comparison theme may crop more than this app allows. Keep the device centered on its original axis.
+if (q.get('look') && !positions[0] && devices.length === 1 && layoutWords.includes('big')) {
+  const visible = boundsFor(config, layoutWords, slide.bounds)?.visible;
+  const node = devices[0].node;
+  const box = relative(main, node);
+  if (visible && box.top >= 0 && box.top < H && H - box.top < box.height * visible) {
+    const width = box.width * (H - box.top) / (box.height * visible) * .98;
+    Object.assign(node.style, {width: width + 'px', left: (box.left + (box.width - width) / 2) + 'px', right: 'auto'});
+    sizeFrames(devices, config, layoutWords);
+  }
+}
 // Phones and tablets with a --depth are drawn as real 3D devices; three.js loads only for the cards that have one.
 const deep = devices.filter(device => ['phone', 'iphone', 'tablet'].includes(device.frame) && depthOf(device.node) > 0).map(device => device.node);
 const drawn = deep.length ? await (await import(/* @vite-ignore */ './devices3d.js' as string) as typeof import('./devices3d')).renderDevices(main, deep) : null;
@@ -90,7 +121,23 @@ context.device = measured[0]?.box;
 context.screen = measured[0]?.screen;
 await drawCallouts(slide.callouts || [], {main, measured, screen: context.screen, defaultLocale, load, report});
 if (theme.decorate) await theme.decorate(context);
-checkBounds(measured, slide, profile, config, layoutWords);
+// ?fit scales the card to the window, for the editor's previews.
+function fitPreview() {
+  root.classList.add('fit-scene');
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    Object.assign(main.style, {transformOrigin: '0 0', transform: `scale(${s})`, left: `${(innerWidth - W * s) / 2}px`, top: `${(innerHeight - H * s) / 2}px`});
+  };
+  fit();
+  addEventListener('resize', fit);
+}
+try {
+  checkBounds(measured, slide, profile, config, layoutWords);
+} catch (error) {
+  // Keep an invalid draft at the correct scale so the user can drag it back into bounds.
+  if (q.has('fit')) fitPreview();
+  throw error;
+}
 
 // A theme with a background that runs across card seams says so (`continuous: true`, or a list of gallery kinds);
 // the exporter then checks that neighbouring cards' touching edges match.
@@ -106,16 +153,7 @@ if (header) {
   if (widows.length) report.widows = widows;
 }
 
-// ?fit scales the card to the window, for the editor's previews.
-if (q.has('fit')) {
-  root.classList.add('fit-scene');
-  const fit = () => {
-    const s = Math.min(innerWidth / W, innerHeight / H);
-    Object.assign(main.style, {transformOrigin: '0 0', transform: `scale(${s})`, left: `${(innerWidth - W * s) / 2}px`, top: `${(innerHeight - H * s) / 2}px`});
-  };
-  fit();
-  addEventListener('resize', fit);
-}
+if (q.has('fit')) fitPreview();
 // Where everything landed, for adjusting a layout by numbers (export --json, the MCP server's render_card).
 const box = (element: Element) => { const b = relative(main, element); return {left: Math.round(b.left), top: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height)}; };
 const headerBox = main.querySelector('header');

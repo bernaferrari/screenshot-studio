@@ -11,3 +11,4 @@ export-report.json
 !/*/copy.json
 !/*/listing.json
 !/{{defaultLocale}}/*
+!/*/.studio-fastlane.json

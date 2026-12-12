@@ -10,9 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {LOCALE as LOCALE_DIR} from '../core/gallery';
+import {importMetadata} from './fastlane';
 import {imageSize} from './check';
 import {readJson, writeJson} from './project';
-import {installSkill, SKILL_FILE} from './skill';
+import {installSkill, SKILL_FILES} from './skill';
 import {APP_STORE, defaultSimulators, iosGalleryFor} from './ios';
 import type {Card, Copy, Galleries, Listing, Profile, Profiles, StudioConfig} from '../core/types';
 import {usage} from '../cli/commands';
@@ -336,7 +337,11 @@ export function init(options: InitOptions = {}): InitResult {
     result.cards = ios ? 5 : 4;
   }
   if (ios) template('capture.tour.ts');
-  write(`${reference}/listing.json`, {...readJson<Listing>(source('en-US/listing.json')), title: name});
+  for (const locale of locales) {
+    const metadata = importMetadata(app, locale, ios);
+    if (Object.keys(metadata).length) write(`${locale}/listing.json`, metadata);
+    else if (locale === reference) write(`${reference}/listing.json`, {...readJson<Listing>(source('en-US/listing.json')), title: name});
+  }
   const saved = readJson<StudioConfig>(path.join(listing, 'studio.json'));
   const savedReference = saved.defaultLocale || 'en-US';
   const ignore = fs.readFileSync(source('gitignore'), 'utf8').replaceAll('{{defaultLocale}}', savedReference);
@@ -351,8 +356,10 @@ export function init(options: InitOptions = {}): InitResult {
   template('README.md');
   installTheme(listing, theme, {fill, write, result, ios});
   // Agents working in the app find the playbook here, kept current with the studio.
-  const skill = installSkill(app);
-  if (skill === 'created' || skill === 'updated') log(`${skill.padEnd(9)} ${SKILL_FILE}`);
+  for (const file of SKILL_FILES) {
+    const skill = installSkill(app, file);
+    if (skill === 'created' || skill === 'updated') log(`${skill.padEnd(9)} ${file}`);
+  }
   return result;
 }
 

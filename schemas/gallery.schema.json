@@ -47,6 +47,24 @@
     "Card": {
       "type": "object",
       "properties": {
+        "placement": {
+          "$ref": "#/$defs/DevicePlacement",
+          "description": "Override the theme’s primary device position."
+        },
+        "placements": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DevicePlacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Per-device canvas positions in devices order. Null keeps the theme layout. Overrides placement."
+        },
         "feature": {
           "type": "string",
           "description": "The card's name; its words are copy.json[feature] (and copy.json[\"<gallery>/<feature>\"]).",
@@ -144,6 +162,28 @@
       "additionalProperties": {
         "description": "Anything else reaches the theme as ctx.slide."
       }
+    },
+    "DevicePlacement": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "number"
+        },
+        "top": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "left",
+        "top",
+        "width"
+      ],
+      "additionalProperties": false,
+      "description": "Device position in percentages of the canvas. The capture keeps its aspect ratio."
     },
     "FrameKind": {
       "type": "string",
@@ -361,6 +401,24 @@
     "CardOverride": {
       "type": "object",
       "properties": {
+        "placement": {
+          "$ref": "#/$defs/DevicePlacement",
+          "description": "Override the theme’s primary device position."
+        },
+        "placements": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DevicePlacement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Per-device canvas positions in devices order. Null keeps the theme layout. Overrides placement."
+        },
         "feature": {
           "type": "string",
           "description": "The card's name; its words are copy.json[feature] (and copy.json[\"<gallery>/<feature>\"]).",

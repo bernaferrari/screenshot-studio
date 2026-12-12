@@ -1,3 +1,4 @@
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -10,13 +11,24 @@ export function imageDigest(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
+export interface FileChange {file: string; action: 'create' | 'replace' | 'delete'}
+
 /** Each file is staged on its destination filesystem. */
 export class ExportFiles {
+  private expected = new Map<string, string | null>();
   private folders = new Map<string, string>();
   private pending = new Map<string, string | null>();
 
+  constructor(private dryRun = false) {}
+
+  changes(report: string): FileChange[] {
+    const describe = (file: string, remove = false): FileChange =>
+      ({file, action: remove ? 'delete' : fs.existsSync(file) ? 'replace' : 'create'});
+    return [...Array.from(this.pending, ([file, staged]) => describe(file, !staged)), describe(report)];
+  }
+
   private folder(file: string): string {
-    const parent = path.dirname(file);
+    const parent = this.dryRun ? os.tmpdir() : path.dirname(file);
     let folder = this.folders.get(parent);
     if (!folder) {
       fs.mkdirSync(parent, {recursive: true});
@@ -43,10 +55,25 @@ export class ExportFiles {
     if (!this.pending.has(file)) this.pending.set(file, null);
   }
 
-  publish() {
-    for (const [file, staged] of this.pending) {
+  /** Guard a user-managed file against edits made while another language was rendering. */
+  expect(file: string, hash: string | null) {
+    this.expected.set(file, hash);
+  }
+
+  validate() {
+    for (const [file, hash] of this.expected) {
+      const stat = fs.lstatSync(file, {throwIfNoEntry: false});
+      if (stat ? !stat.isFile() || imageDigest(fs.readFileSync(file)) !== hash : hash !== null)
+        throw new Error(`${file} changed during export. Review the edit and run export again.`);
+    }
+    for (const file of this.pending.keys()) {
       const old = fs.lstatSync(file, {throwIfNoEntry: false});
       if (old && !old.isFile()) throw new Error(`Cannot replace ${file}. Choose a regular file for this output.`);
+    }
+  }
+
+  publish() {
+    for (const [file, staged] of this.pending) {
       if (staged) fs.renameSync(staged, file);
       else fs.rmSync(file, {force: true});
     }
@@ -80,6 +107,7 @@ export function recordOutputs(outputs: ExportFiles, dir: string, written: Map<st
       if (imageDigest(fs.readFileSync(target)) !== digest) continue;
       const label = path.basename(dir) + '/' + relative;
       if (prune) {
+        outputs.expect(target, digest);
         outputs.retire(target);
         log(`pruning ${label} (no card writes it any more)`);
       } else {

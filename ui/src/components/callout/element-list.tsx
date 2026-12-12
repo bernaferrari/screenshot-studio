@@ -80,13 +80,17 @@ export function ElementList({
       {selected && (
         <div className="space-y-2 rounded-md bg-muted p-3 text-xs">
           <p className="font-medium break-words">{nodeName(selected)}</p>
-          <p className="text-muted-foreground">
-            {pinnedById ? "Pinned by resource ID" : "Pinned by path and class"}{" "}
-            · exact bounds
-          </p>
-          <code className="block break-all text-muted-foreground">
-            {selected.path}
-          </code>
+          <details className="text-muted-foreground">
+            <summary className="cursor-pointer">
+              How this element is matched
+            </summary>
+            <p className="pt-1">
+              {pinnedById
+                ? "Pinned by resource ID"
+                : "Pinned by path and class"}
+            </p>
+            <code className="block break-all">{selected.path}</code>
+          </details>
           <Button
             type="button"
             size="sm"

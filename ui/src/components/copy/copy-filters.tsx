@@ -29,7 +29,7 @@ export function CopyFilters({
           label="Search copy"
           value={query}
           onChange={onQuery}
-          placeholder="Find a card or phrase…"
+          placeholder="Search words…"
         />
       </div>
       <Toggle

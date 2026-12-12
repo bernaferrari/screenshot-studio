@@ -26,13 +26,13 @@ npx screenshot-studio export
 
 Your Play set is in `store-listing/en-US/`, phone and tablet screenshots sorted by shape, plus the 1024 × 500 feature graphic Play asks for. Already use fastlane? Plain `npx screenshot-studio init` finds your screenshots and your app's name on its own. Then write your headlines in `store-listing/en-US/copy.json`, pick a look, and run `export` again. Or open the editor with `npx screenshot-studio studio --open`.
 
-## Or ask Claude
+## Work with an agent
 
 ```sh
 claude mcp add screenshot-studio -- npx screenshot-studio mcp
 ```
 
-Then: *"Make a Play Store screenshot set for this app from the screenshots in ./shots."* `init` installs a skill that teaches the agent the craft (benefit headlines, large real screens, one system across the set), and the MCP server lets it check its work and **look at every card it renders** before calling it done. [More on agents](docs/agents.md).
+Codex discovers the skill in `.agents/skills` after `init`. For Claude Code, register the MCP server above. Ask *"Make a Play Store screenshot set for this app from the screenshots in ./shots."* `init` installs a skill that teaches the agent the craft (benefit headlines, large real screens, one system across the set), and the MCP server lets it check its work and **look at every card it renders** before calling it done. [More on agents](docs/agents.md).
 
 ## Live as it changes
 
@@ -40,7 +40,7 @@ Then: *"Make a Play Store screenshot set for this app from the screenshots in ./
   <img src="docs/images/demo.gif" width="100%" alt="The editor re-rendering the demo's three WiFi Weakspot Play cards live as the theme changes on disk: aurora, porcelain, paper, mono">
 </p>
 
-The editor follows your files. When you (or an agent) save `theme.css`, the cards re-render in place. Click a card to inspect and reword it, see the set on a Google Play page at thumbnail size, track every language, and work through one **Review** list of everything left to fix.
+The editor follows your files. When you (or an agent) save `theme.css`, the cards re-render in place. Click a card to inspect and reword it. Choose **Position device** to compare compositions and drag the device before saving. You can also see the set on a Google Play page at thumbnail size, track every language, and work through one **Review** list of everything left to fix.
 
 
 ## Six looks to start from
@@ -103,8 +103,9 @@ The same studio makes the store listings and READMEs of [SDK Monitor](https://gi
 | `demo` | A finished example from real captures, exported and opened in the editor (`--theme`, `--3d`) |
 | `init` | Set up an app from screenshots, or for capture on Android or iOS, with a theme |
 | `studio` | The editor |
+| `review` | Render and compare with existing images without publishing. Use `--json` for prioritized findings. |
 | `check` | Check every file, fast; run it after each edit |
-| `export` | Render and check every card; one language, gallery or card (`--card home`); fastlane folders |
+| `export` | Render and check every card; one language, gallery or card (`--card home`); fastlane folders. Add `--dry-run` to preview file operations. |
 | `recapture` | Build, capture on the emulator or simulator, and export |
 | `tour` | Run the capture tour by hand, in one language, while writing it |
 | `screen` | What the capture emulator shows: a screenshot and every element to tap, for writing a tour |

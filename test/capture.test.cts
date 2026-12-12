@@ -211,3 +211,25 @@ test('recapture validates profiles and retry limits before building, and only ne
   assert.ok(result.ok, result.error);
   assert.match(log.join('\n'), /--profile phone/);
 });
+
+test('a tour recording replays literal labels, coordinates and back and rejects incomplete recordings', async () => {
+  const {TourRecording} = require('../studio/studio.cjs');
+  const recording = new TourRecording('com.demo');
+  recording.select('device');
+  assert.throws(() => recording.select('other'), /switching devices/);
+  recording.shot('01-home');
+  assert.throws(() => recording.shot('01-home'), /unique/);
+  recording.tap({label:'A+B (settings)'});
+  recording.tap({x:100, y:150});
+  recording.tap({back:true});
+  assert.throws(() => recording.finish(), /shot/);
+  recording.shot('02-settings');
+  const js = require('node:module').stripTypeScriptTypes(recording.finish());
+  const tour = (await import('data:text/javascript,' + encodeURIComponent(js))).default;
+  const calls = [];
+  await tour.scenes.light['02-settings']({
+    tap: label => calls.push(matcher(label)({text:'A+B (settings)'})),
+    tapAt: (x,y) => calls.push([x,y]), back: () => calls.push('back'),
+  });
+  assert.deepEqual(calls, [true,[100,150],'back']);
+});

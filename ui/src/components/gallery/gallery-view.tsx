@@ -72,7 +72,10 @@ export function GalleryView({
     [states, setStates] = useState<ReadonlyMap<string, FrameState>>(new Map()),
     [picker, setPicker] = useState<PickerSelection | null>(null),
     strips = useRef(new Map<string, Strip>()),
-    wide = useMediaQuery("(min-width: 1280px)"),
+    screenWide = useMediaQuery("(min-width: 1280px)"),
+    [positioning,setPositioning] = useState<boolean | null>(null),
+    // Switching the inspector between sheet and sidebar unmounts its open dialog.
+    wide = positioning ?? screenWide,
     openViewer = useMediaViewer();
 
   // Leave room for the actual toolbar, captions and workspace padding. The
@@ -160,6 +163,8 @@ export function GalleryView({
         issues={cardIssues(issues, kind, card, locale)}
         onClose={close}
         onMove={move}
+        onPositionChange={setPositioning}
+        wide={wide}
         onPicker={() => pick(kind, card)}
         onView={(event) =>
           openViewer(
@@ -181,6 +186,8 @@ export function GalleryView({
   return (
     <div ref={gallery} className="@container/gallery space-y-3">
       <GalleryToolbar
+        session={session}
+        close={close}
         model={model}
         route={route}
         kind={kind}

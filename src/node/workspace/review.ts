@@ -28,6 +28,7 @@ export interface ReviewIssue {
   /** The card it concerns, when known. */
   card?: {kind: string; index: number; feature: string};
   locale?: string;
+  missingCaptures?: string[];
 }
 
 export interface Review {
@@ -66,7 +67,7 @@ export function reviewListing(listing: string): Review {
     const folder = issue.file.split('/')[0];
     const locale = issue.locale ?? (LOCALE.test(folder) ? folder : undefined);
     issues.push({id: `check-${n}`, source: 'check', level: issue.level, file: issue.file, ...(issue.path ? {path: issue.path} : {}),
-      message: issue.message, ...(issue.fix ? {fix: issue.fix} : {}), ...(concerns ? {card: concerns} : {}), ...(locale ? {locale} : {})});
+      message: issue.message, ...(issue.missingCaptures && {missingCaptures: issue.missingCaptures}), ...(issue.fix ? {fix: issue.fix} : {}), ...(concerns ? {card: concerns} : {}), ...(locale ? {locale} : {})});
   });
 
   const attempt = report?.lastAttempt ?? report;

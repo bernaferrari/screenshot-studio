@@ -1,3 +1,4 @@
+import { MissingCaptures } from "./missing-captures";
 import { useState } from "react";
 import {
   AlertTriangle,
@@ -67,7 +68,9 @@ export function ReviewView({
     groups = new Map<string, ReviewIssue[]>();
   // Issues with the same fix are one task: "capture this language" for 40 files reads as one group, not 40 boxes.
   for (const issue of issues) {
-    const key = `${issue.level}|${issue.fix || issue.message}`;
+    const key = issue.missingCaptures
+      ? "captures"
+      : `${issue.level}|${issue.fix || issue.message}`;
     groups.set(key, [...(groups.get(key) || []), issue]);
   }
   const { counted } = review.check,
@@ -119,14 +122,21 @@ export function ReviewView({
             disabled={loading}
           >
             {loading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-            Check again
+            Recheck files
           </Button>
         </div>
       </div>
 
+      {error && (
+        <ErrorNotice title="Could not refresh these results" message={error} />
+      )}
       {last ? (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <FileWarning className="size-3.5" />
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {last.ok ? (
+            <CheckCircle2 className="mr-1.5 inline size-3.5 text-emerald-600" />
+          ) : (
+            <FileWarning className="mr-1.5 inline size-3.5" />
+          )}
           Last export {ago(last.finishedAt, now)}
           {last.options?.locales?.length
             ? ` · ${last.options.locales.map(language).join(", ")}`
@@ -166,8 +176,8 @@ export function ReviewView({
       {!review.issues.length ? (
         <EmptyState
           icon={CheckCircle2}
-          title="Nothing to fix"
-          description={`Every file checks out: ${plural(counted.galleries, "gallery", "galleries")}, ${plural(counted.cards, "card")}, ${plural(counted.captures, "capture")} and ${plural(counted.locales, "language")}.`}
+          title="No issues found"
+          description={`Files checked · ${plural(counted.galleries, "gallery", "galleries")}, ${plural(counted.cards, "card")}, ${plural(counted.captures, "capture")} and ${plural(counted.locales, "language")}.`}
         />
       ) : !issues.length ? (
         <EmptyState
@@ -183,12 +193,7 @@ export function ReviewView({
       ) : (
         <div className="space-y-3">
           {[...groups].map(([key, list]) => (
-            <IssueGroup
-              key={key}
-              list={list}
-              model={model}
-              route={route}
-            />
+            <IssueGroup key={key} list={list} model={model} route={route} />
           ))}
         </div>
       )}
@@ -234,6 +239,53 @@ function IssueGroup({
     Icon = level.icon,
     shared = list.length > 1 && !!first.fix,
     shown = open ? list : list.slice(0, PREVIEW);
+  if (first.missingCaptures)
+    return (
+      <Card className="gap-0 overflow-hidden py-0 shadow-none">
+        <div className="flex items-start gap-3 border-b bg-muted/25 px-5 py-4">
+          <Icon
+            aria-label={level.label}
+            className={cn("mt-0.5 size-4 shrink-0", level.color)}
+          />
+          <div>
+            <h2 className="font-medium">Missing localized screenshots</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {plural(list.length, "language")} using{" "}
+              {language(model.reference)} images. Open a list to see the
+              affected cards and filenames.
+            </p>
+          </div>
+        </div>
+        <ul className="divide-y">
+          {list.map((issue) => (
+            <li
+              className="review-issue grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-3 sm:grid-cols-[1fr_auto_auto]"
+              data-level={issue.level}
+              key={issue.id}
+            >
+              <div className="min-w-0 text-sm font-medium">
+                {language(issue.locale!)}{" "}
+                <span className="ml-1 font-mono text-xs font-normal text-muted-foreground">
+                  {issue.locale}
+                </span>
+              </div>
+              <span className="col-start-1 text-xs text-muted-foreground tabular-nums sm:col-start-2">
+                {issue.missingCaptures!.length} missing
+              </span>
+              <div className="col-start-2 row-span-2 row-start-1 sm:col-start-3 sm:row-span-1">
+                <MissingCaptures
+                  label="View files"
+                  files={issue.missingCaptures!}
+                  locale={issue.locale!}
+                  model={model}
+                  route={route}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    );
   return (
     <Card className="gap-0 overflow-hidden py-0 shadow-none">
       {shared && (
@@ -272,7 +324,10 @@ function IssueGroup({
         >
           {open ? "Show fewer" : `Show ${list.length - PREVIEW} more`}
           <ChevronDown
-            className={cn("size-3.5 transition-transform", open && "rotate-180")}
+            className={cn(
+              "size-3.5 transition-transform",
+              open && "rotate-180",
+            )}
           />
         </button>
       )}
@@ -320,9 +375,13 @@ function IssueRow({
             <Rich text={issue.message} />
           </p>
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-            {issue.file && <code className="font-mono text-[11px]">{issue.file}</code>}
+            {issue.file && (
+              <code className="font-mono text-[11px]">{issue.file}</code>
+            )}
             {issue.path && (
-              <code className="rounded bg-muted px-1 py-0.5 text-[11px]">{issue.path}</code>
+              <code className="rounded bg-muted px-1 py-0.5 text-[11px]">
+                {issue.path}
+              </code>
             )}
             {issue.card && (
               <>

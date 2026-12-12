@@ -1,53 +1,71 @@
-import { Copy, Loader2, Save, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-/** Save the callout (the form's submit), copy its JSON, or remove the card's callouts. */
 export function PickerActions({
   valid,
   busy,
-  removable,
-  onCopy,
+  count,
+  onCancel,
   onRemove,
 }: {
   valid: boolean;
   busy: boolean;
-  /** The card has callouts to remove. */
-  removable: boolean;
-  onCopy(): void;
+  count: number;
+  onCancel(): void;
   onRemove(): void;
 }) {
+  const [confirm, setConfirm] = useState(false);
   return (
-    <div className="space-y-2 border-t pt-4">
-      <Button
-        type="submit"
-        className="w-full"
-        aria-label="Save as this card's callout"
-        disabled={!valid}
-      >
-        {busy ? <Loader2 className="animate-spin" /> : <Save />}
-        Save callout
-      </Button>
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="flex-1"
-          disabled={!valid}
-          onClick={onCopy}
-        >
-          <Copy />
-          Copy JSON
-        </Button>
+    <div className="sticky bottom-0 space-y-3 border-t bg-popover py-3">
+      {confirm && (
+        <p className="text-sm" role="alert">
+          {count > 1
+            ? `Remove all ${count} callouts from this card in every language?`
+            : "Remove this callout in every language?"}
+        </p>
+      )}
+      <div className="flex items-center justify-end gap-2">
+        {!confirm && count > 0 && (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="mr-auto text-destructive"
+            disabled={busy}
+            aria-label="Remove callouts"
+            title="Remove callouts"
+            onClick={() => setConfirm(true)}
+          >
+            <Trash2 />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
-          className="text-destructive"
-          disabled={busy || !removable}
-          onClick={onRemove}
+          disabled={busy}
+          onClick={() => (confirm ? setConfirm(false) : onCancel())}
         >
-          <Trash2 />
-          Remove
+          Cancel
         </Button>
+        {confirm ? (
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy}
+            onClick={onRemove}
+          >
+            {count > 1 ? "Remove all" : "Remove"}
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            aria-label="Save as this card's callout"
+            disabled={!valid}
+          >
+            {busy && <Loader2 className="animate-spin" />}Save callout
+          </Button>
+        )}
       </div>
     </div>
   );

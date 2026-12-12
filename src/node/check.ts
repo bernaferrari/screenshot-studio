@@ -11,10 +11,12 @@ import {validate, type Schema} from '../core/validate';
 import {cardsFor, devicesFor, requiredCopyFields} from '../core/gallery';
 import {captureProblem, cardWords, count, fillWords} from '../core/layout';
 import {oldNames, readJson, requireListing, STUDIO_DIR} from './project';
-import {SKILL_FILE, skillState} from './skill';
+import {SKILL_FILES, skillState} from './skill';
 import type {Copy, Galleries, Listing, Profiles, StudioConfig} from '../core/types';
 import {isStoreGallery, listingProblems, SCREENSHOT_LIMIT, storeFor} from '../core/stores';
 import {usage} from '../cli/commands';
+
+export const PLACEHOLDER = /^Your headline|One short (supporting )?line|Why it matters, briefly|One line about what \*your app\*|^One clear\n|^The core\n|Up to (80|4,?000) characters/;
 
 export interface Issue {
   level: 'error' | 'warning';
@@ -26,6 +28,7 @@ export interface Issue {
   message: string;
   /** What to do about it. */
   fix?: string;
+  missingCaptures?: string[];
   /** Machine-readable category used by export and the editor. */
   code?: 'schema' | 'listing-limit' | 'placeholder' | 'store-limit' | 'untranslated' | 'borrowed';
 }
@@ -95,8 +98,8 @@ export function checkListing(listingDir?: string): CheckResult {
   };
 
   for (const old of oldNames(listing)) error(old.file, `is no longer read; the studio reads ${old.rename}`, {fix: old.fix});
-  if (skillState(path.dirname(listing)) === 'stale')
-    warn(`../${SKILL_FILE}`, 'is an older studio\'s agent skill', {fix: 'Run `npx screenshot-studio init` to bring it up to date (your listing files are kept).'});
+  for (const file of SKILL_FILES) if (skillState(path.dirname(listing), file) === 'stale')
+    warn(`../${file}`, 'is an older studio\'s agent skill', {fix: 'Run `npx screenshot-studio init` to bring it up to date (your listing files are kept).'});
 
   const config = load<StudioConfig>('studio.json', 'studio');
   const profiles = load<Profiles>('profiles.json', 'profiles');
@@ -203,7 +206,6 @@ export function checkListing(listingDir?: string): CheckResult {
   }
   for (const problem of outputProblems({listing, repo: path.dirname(listing), config, profiles, galleries: resolvedGalleries, defaultLocale, locales})) error(problem.file, problem.message, {path: problem.path});
   // Starter placeholders: init writes these so the first export renders; they must never ship.
-  const PLACEHOLDER = /^Your headline|One short (supporting )?line|Why it matters, briefly|One line about what \*your app\*|^One clear\n|^The core\n|Up to (80|4,?000) characters/;
   function placeholders(copy: Copy, file: string) {
     for (const [key, entry] of Object.entries(copy)) for (const [field, value] of Object.entries(entry || {}))
       if (typeof value === 'string' && PLACEHOLDER.test(value)) warn(file, `is still the starter placeholder`, {path: `${key}.${field}`, code: 'placeholder',
@@ -216,7 +218,7 @@ export function checkListing(listingDir?: string): CheckResult {
     if (locale !== defaultLocale) {
       const missingRaws = borrowed.get(locale)?.filter(raw => sizes.get(`${defaultLocale}/raw/${raw}`)) ?? [];
       if (missingRaws.length) warn(`${locale}/raw`, `Missing ${count(missingRaws.length, 'capture')}. These use ${defaultLocale} images: ${missingRaws.slice(0, 6).join(', ')}${missingRaws.length > 6 ? ', …' : ''}`,
-        {code: 'borrowed', locale, fix: `Add the localized images under ${locale}/raw/ with the same filenames.`});
+        {code: 'borrowed', locale, missingCaptures: missingRaws, fix: `Add the localized images under ${locale}/raw/ with the same filenames.`});
       const file = `${locale}/copy.json`;
       if (!fs.existsSync(path.join(listing, file))) warn(file, 'is missing; this language shows the default words', {fix: `Run \`npx screenshot-studio locales --init ${locale}\`.`});
       else {

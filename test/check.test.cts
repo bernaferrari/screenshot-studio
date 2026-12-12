@@ -144,6 +144,7 @@ test('check allows missing translations but flags broken local captures and tran
   const borrowed = draft.issues.filter(i => i.code === 'borrowed');
   assert.equal(borrowed.length, 1);
   assert.equal(borrowed[0].locale, 'de-DE');
+  assert.ok(borrowed[0].missingCaptures.includes('phone/01-home.png'));
   assert.match(borrowed[0].message, /phone\/01-home.png/);
   fs.writeFileSync(path.join(listing, 'de-DE/raw/phone/01-home.png'), Buffer.from('89504e47', 'hex'));
   fs.mkdirSync(path.join(listing, 'de-DE/raw/phone/02-logs.png'));
@@ -173,17 +174,24 @@ test('MCP survives malformed requests, describes resolved copy and callout sourc
     ]}));
     edit(path.join(dir, 'en-US/copy.json'), () => ({home: {title: 'Shared'}, 'phone/home': {body: 'Only body'}}));
   });
-  const calls = ['describe_listing', 'view_image'].map((name, id) => JSON.stringify({
-    jsonrpc: '2.0', id, method: 'tools/call', params: {name, arguments: {listing, file: 'studio.json'}},
+  edit(path.join(listing, 'studio.json'), c => ({...c, contactSheets: {phone: 'joined.jpg'}}));
+  const calls = ['describe_listing', 'view_image', 'render_card', 'explain_card', 'export'].map((name, id) => JSON.stringify({
+    jsonrpc: '2.0', id, method: 'tools/call', params: {name, arguments: {listing, gallery: name === 'export' ? 'wrong' : 'phone', card: name === 'render_card' ? 'typo' : 0, file: 'studio.json'}},
   }));
   const {stdout, status, stderr} = require('node:child_process').spawnSync(process.execPath,
     [require.resolve('../studio/studio.cjs'), 'mcp'], {input: ['null', ...calls, ''].join('\n'), encoding: 'utf8'});
   assert.equal(status, 0, stderr);
-  const [malformed, description, image] = stdout.trim().split('\n').map(line => JSON.parse(line));
+  const [malformed, description, image, failed, explanation, exported] = stdout.trim().split('\n').map(line => JSON.parse(line));
   assert.equal(malformed.error.code, -32600);
   const {cards} = JSON.parse(description.result.content[0].text).galleries.phone;
   assert.deepEqual(cards[0].captures, ['phone/01-home.png', 'phone/02-logs.png']);
   assert.equal(cards[0].title, 'Shared');
   assert.equal(cards[1].title, undefined);
   assert.equal(image.result.isError, true);
+  assert.equal(failed.result.isError, true);
+  assert.equal(exported.result.isError, true);
+  assert.equal(JSON.parse(description.result.content[0].text).galleries.phone.contactSheets['en-US'], 'en-US/joined.jpg');
+  const detail = JSON.parse(explanation.result.content[0].text);
+  assert.equal(detail.card.body, 'Only body');
+  assert.equal(detail.captures[0].size.width, 540);
 });

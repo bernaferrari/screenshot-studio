@@ -215,7 +215,19 @@ export type Gallery = Card[] | {
 /** The fields a card changes in the inherited card at its position. */
 export type CardOverride = Partial<Card>;
 
+/** Device position in percentages of the canvas. The capture keeps its aspect ratio. */
+export interface DevicePlacement {
+  left: number;
+  top: number;
+  /** @minimum 1 */
+  width: number;
+}
+
 export interface Card {
+  /** Override the theme’s primary device position. */
+  placement?: DevicePlacement;
+  /** Per-device canvas positions in devices order. Null keeps the theme layout. Overrides placement. */
+  placements?: (DevicePlacement | null)[];
   /**
    * The card's name; its words are copy.json[feature] (and copy.json["<gallery>/<feature>"]).
    * @pattern ^[A-Za-z0-9][A-Za-z0-9._/-]*$

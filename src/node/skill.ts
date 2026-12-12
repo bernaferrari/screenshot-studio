@@ -8,6 +8,7 @@ const PACKAGE = path.resolve(__dirname, '..');
 
 /** Where an app keeps the agent skill, relative to the app. */
 export const SKILL_FILE = '.claude/skills/store-screenshots/SKILL.md';
+export const SKILL_FILES = [SKILL_FILE, '.agents/skills/store-screenshots/SKILL.md'];
 /** The line that marks an app's skill as the studio's to keep current; without it, the file is the app's own. */
 const SKILL_MARKER = '<!-- Installed by screenshot-studio, which keeps it current: npx screenshot-studio init. Delete this line to keep your own edits. -->';
 
@@ -21,8 +22,8 @@ function skillText(): string | null {
 }
 
 /** The app's skill against this studio's: missing, current, stale (an older studio's), or the app's own. */
-export function skillState(app: string): 'missing' | 'current' | 'stale' | 'own' {
-  const file = path.join(app, SKILL_FILE);
+export function skillState(app: string, relative = SKILL_FILE): 'missing' | 'current' | 'stale' | 'own' {
+  const file = path.join(app, relative);
   if (!fs.existsSync(file)) return 'missing';
   const text = fs.readFileSync(file, 'utf8');
   if (!text.includes(SKILL_MARKER)) return 'own';
@@ -30,12 +31,12 @@ export function skillState(app: string): 'missing' | 'current' | 'stale' | 'own'
 }
 
 /** Install the skill in an app, or bring the studio's copy up to date; an app's own edited skill is left alone. */
-export function installSkill(app: string): 'created' | 'updated' | 'current' | 'own' | null {
+export function installSkill(app: string, relative = SKILL_FILE): 'created' | 'updated' | 'current' | 'own' | null {
   const text = skillText();
   if (!text) return null;
-  const state = skillState(app);
+  const state = skillState(app, relative);
   if (state === 'current' || state === 'own') return state;
-  fs.mkdirSync(path.dirname(path.join(app, SKILL_FILE)), {recursive: true});
-  fs.writeFileSync(path.join(app, SKILL_FILE), text);
+  fs.mkdirSync(path.dirname(path.join(app, relative)), {recursive: true});
+  fs.writeFileSync(path.join(app, relative), text);
   return state === 'missing' ? 'created' : 'updated';
 }

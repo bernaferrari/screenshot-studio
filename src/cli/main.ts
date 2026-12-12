@@ -16,6 +16,7 @@ const COMMANDS: Record<string, Command> = {
   demo: {run: async argv => (await import('../node/demo')).run(argv)},
   themes: {run: async () => { const {themes} = await import('../node/init'); for (const t of themes()) console.log(`${t.name.padEnd(14)} ${t.description}`); return 0; }},
   studio: {run: async argv => (await import('../node/server')).run(argv)},
+  review: {run: async argv => (await import('../node/review')).run(argv)},
   check: {run: async argv => (await import('../node/check')).run(argv)},
   export: {run: async argv => (await import('../node/export')).run(argv)},
   recapture: {run: async argv => (await import('../node/recapture')).run(argv)},
@@ -129,6 +130,7 @@ export type * from '../core/types';
 export type {ExportDiagnostic} from '../node/export-diagnostics';
 export type {ExportOptions, ExportResult, ExportedCard, LocaleTally} from '../node/export';
 export type {CheckResult, Issue} from '../node/check';
+export {reviewListing} from '../node/review';
 export {mergeReport} from '../node/export-report';
 export {exportListing, formatSummary} from '../node/export';
 export {recapture, bootEmulator, tourFile, usableAvds} from '../node/recapture';
@@ -142,6 +144,7 @@ export {createWorkspaceStore} from '../node/workspace/store';
 export {changedFiles, relevantChange} from '../node/workspace/events';
 export {cardsFor, withCopy, copyKeys, devicesFor, outputFile, nodesFile, followCallout, withoutMeta, requiredCopyFields} from '../core/gallery';
 export {validate} from '../core/validate';
+export {TourRecording} from '../node/capture/recording';
 export {matcher, TapMap} from '../node/capture/screen';
 export {parseCli, parseIntOption, parseListOption} from '../node/cli-args';
 export {parseLucideSource} from '../node/fixture-apps';

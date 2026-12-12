@@ -8,7 +8,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import {checkListing, formatIssues} from './check';
+import {TourRecording} from './capture/recording';
+import {boundsFor} from '../core/layout';
+import {sheetFile} from './outputs';
+import {reviewListing} from './review';
+import {checkListing, formatIssues, imageSize} from './check';
 import {exportListing} from './export';
 import {findListing, loadListing, readCopy} from './project';
 import {launchBrowser} from './playwright';
@@ -22,7 +26,7 @@ interface Tool {
   name: string;
   description: string;
   inputSchema: {type: 'object'; properties: Record<string, unknown>; required?: string[]};
-  call(args: Record<string, unknown>): Promise<Content[]>;
+  call(args: Record<string, unknown>): Promise<Content[] | {content: Content[]; isError: true}>;
 }
 type Content = {type: 'text'; text: string} | {type: 'image'; data: string; mimeType: string};
 
@@ -30,6 +34,7 @@ const text = (value: unknown): Content => ({type: 'text', text: typeof value ===
 const listingArg = {listing: {type: 'string', description: 'The app folder or its store-listing folder. Defaults to the one the server was started in.'}};
 
 export function createTools(defaultListing?: string): Tool[] {
+  let recording: TourRecording | undefined;
   const where = (args: Record<string, unknown>) => {
     const found = findListing(typeof args.listing === 'string' ? args.listing : defaultListing);
     if (!found) throw new Error('No store-listing/studio.json found. Run `npx screenshot-studio init` in the app first, or pass "listing".');
@@ -48,6 +53,10 @@ export function createTools(defaultListing?: string): Tool[] {
           listing, app: config.app, defaultLocale, locales,
           files: {theme: ['theme.css', 'theme.ts'].filter(f => fs.existsSync(path.join(listing, f))), gallery: 'gallery.json', copy: `${defaultLocale}/copy.json`},
           galleries: Object.fromEntries(Object.keys(galleries).map(kind => [kind, {
+            contactSheets: Object.fromEntries(locales.map(locale => {
+              const sheet = sheetFile(config, kind, profiles[kind], cardsFor(galleries, kind).length);
+              return [locale, sheet ? `${locale}/${sheet}` : null];
+            })),
             size: `${profiles[kind].width}×${profiles[kind].height}`, frame: profiles[kind].frame, defaultLocaleOnly: !!profiles[kind].defaultLocaleOnly,
             cards: cardsFor(galleries, kind).map((card, index) => ({
               index, feature: card.feature, layout: card.layout, captures: requiredRaws(card),
@@ -63,7 +72,47 @@ export function createTools(defaultListing?: string): Tool[] {
       inputSchema: {type: 'object', properties: listingArg},
       async call(args) {
         const result = checkListing(where(args));
-        return [text(formatIssues(result)), text({ok: result.ok, issues: result.issues})];
+        const content = [text(formatIssues(result)), text({ok: result.ok, issues: result.issues})];
+        return result.ok ? content : {content, isError: true};
+      },
+    },
+    {
+      name: 'review',
+      description: 'Check the current files and render every card without publishing. Returns readiness and prioritized findings.',
+      inputSchema: {type: 'object', properties: listingArg},
+      async call(args) {
+        const review = await reviewListing(where(args));
+        const content = [text(review)];
+        return review.problems.some(p => p.level === 'error') ? {content, isError: true} : content;
+      },
+    },
+    {
+      name: 'explain_card',
+      description: 'Resolve inheritance, translated copy, fallback captures and sizes, layout variables and bounds for one card without rendering.',
+      inputSchema: {type: 'object', properties: {...listingArg, gallery: {type: 'string'}, card: {type: ['string', 'integer']}, locale: {type: 'string'}}, required: ['gallery', 'card']},
+      async call(args) {
+        const listing = where(args);
+        const {config, profiles, galleries, defaultLocale, locales} = loadListing(listing);
+        const kind = String(args.gallery), locale = typeof args.locale === 'string' ? args.locale : defaultLocale;
+        if (!Object.hasOwn(galleries, kind) || !locales.includes(locale) || (profiles[kind].defaultLocaleOnly && locale !== defaultLocale))
+          throw new Error('Choose a gallery and supported locale from describe_listing.');
+        const cards = cardsFor(galleries, kind);
+        const index = typeof args.card === 'number' ? args.card : cards.findIndex(c => c.feature === args.card);
+        if (!Number.isInteger(index) || !cards[index]) throw new Error(`Choose a card in ${kind}: ${cards.map(c => c.feature).join(', ')}.`);
+        const {card, missing} = withCopy(cards[index], kind, readCopy(listing, locale), readCopy(listing, defaultLocale));
+        const captures = requiredRaws(card).map(raw => {
+          const local = `${locale}/raw/${raw}`;
+          const file = fs.existsSync(path.join(listing, local)) ? local : `${defaultLocale}/raw/${raw}`;
+          const full = path.resolve(listing, file);
+          if (!inside(listing, full) || (fs.existsSync(full) && !inside(fs.realpathSync(listing), fs.realpathSync(full))))
+            throw new Error('Choose a capture inside the listing.');
+          return {file, borrowed: file !== local, size: fs.statSync(full, {throwIfNoEntry: false})?.isFile() ? imageSize(full) : null};
+        });
+        const gallery = galleries[kind];
+        return [text({kind, index, locale, profile: profiles[kind], card, missing, captures,
+          inherits: Array.isArray(gallery) ? null : gallery.inherits, copy: `${locale}/copy.json`, fallback: `${defaultLocale}/copy.json`,
+          bounds: boundsFor(config, [kind, card.feature, ...(card.layout || '').split(/\s+/)], card.bounds),
+          minFit: config.minFit ?? .72, output: `${locale}/${outputFile(kind, card, index)}`})];
       },
     },
     {
@@ -80,7 +129,7 @@ export function createTools(defaultListing?: string): Tool[] {
         const {defaultLocale} = loadListing(listing);
         const locale = typeof args.locale === 'string' ? args.locale : defaultLocale;
         const result = await exportListing({listing, locales: [locale], gallery: String(args.gallery), card: typeof args.card === 'number' ? args.card : String(args.card), log: () => {}});
-        if (!result.ok || !result.cards.length) return [text(`Render failed: ${result.error || 'no such card'}`)];
+        if (!result.ok || !result.cards.length) throw new Error(`Render failed: ${result.error || 'no such card'}`);
         const card = result.cards[0];
         return [await image(path.join(listing, card.file), 1400), text({file: card.file, notes: card.notes, layout: card.layout, warnings: result.warnings})];
       },
@@ -92,17 +141,18 @@ export function createTools(defaultListing?: string): Tool[] {
         ...listingArg,
         locale: {type: 'string', description: 'Only this language.'},
         gallery: {type: 'string', description: 'Only this gallery.'},
+        dryRun: {type: 'boolean', description: 'Render and return proposed file operations and visual changes without writing.'},
         strict: {type: 'boolean', description: 'Fail on any warning, and on languages still borrowing the default language\'s words, captures or callout places.'},
       }},
       async call(args) {
         const result = await exportListing({listing: where(args), locales: typeof args.locale === 'string' ? [args.locale] : undefined,
-          gallery: typeof args.gallery === 'string' ? args.gallery : undefined, strict: !!args.strict, log: () => {}});
-        return [text(result)];
+          gallery: typeof args.gallery === 'string' ? args.gallery : undefined, strict: !!args.strict, dryRun: !!args.dryRun, log: () => {}});
+        return result.ok ? [text(result)] : {content: [text(result)], isError: true};
       },
     },
     {
       name: 'view_image',
-      description: 'Look at an image in the listing: an exported card, a contact sheet (contact-phone.jpg shows the whole strip, to judge it as a set), or a raw capture. The path is relative to the store-listing folder.',
+      description: 'Look at an image in the listing: an exported card, a contact sheet (see contactSheets in describe_listing), or a raw capture. The path is relative to the store-listing folder.',
       inputSchema: {type: 'object', properties: {...listingArg, file: {type: 'string', description: 'e.g. en-US/contact-phone.jpg or en-US/raw/phone/01-home.png'}}, required: ['file']},
       async call(args) {
         const listing = where(args);
@@ -112,6 +162,32 @@ export function createTools(defaultListing?: string): Tool[] {
         if (!inside(fs.realpathSync(listing), fs.realpathSync(file)) || !fs.statSync(file).isFile())
           throw new Error('Choose an image file inside the store-listing folder.');
         return [await image(file, 1600)];
+      },
+    },
+    {
+      name: 'record_tour',
+      description: 'Start with the capture app ID at its launch screen. Use emulator_tap to navigate, shot to name each scene, then finish for a TypeScript tour draft. Only taps in this MCP session are recorded. No files are written.',
+      inputSchema: {type: 'object', properties: {
+        action: {type: 'string', enum: ['start', 'shot', 'finish', 'cancel']},
+        app: {type: 'string', description: 'Capture package or bundle ID for start.'},
+        name: {type: 'string', description: 'Unique scene name for shot, e.g. 01-home.'},
+      }, required: ['action']},
+      async call(args) {
+        if (args.action === 'start') {
+          if (recording) throw new Error('Finish or cancel the active recording first.');
+          if (typeof args.app !== 'string' || !args.app.trim()) throw new Error('Pass the capture app package or bundle ID.');
+          recording = new TourRecording(args.app.trim());
+          return [text('Recording emulator_tap calls. Mark each scene with shot.')];
+        }
+        if (!recording) throw new Error('Start a recording first.');
+        if (args.action === 'shot') {
+          recording.shot(String(args.name ?? ''));
+          return [text(`Marked ${args.name}.`)];
+        }
+        if (args.action !== 'finish' && args.action !== 'cancel') throw new Error('Choose start, shot, finish or cancel.');
+        const result = args.action === 'finish' ? recording.finish() : 'Recording cancelled.';
+        recording = undefined;
+        return [text(result)];
       },
     },
     {
@@ -138,7 +214,8 @@ export function createTools(defaultListing?: string): Tool[] {
       async call(args) {
         const {emulator, readScreen, formatScreen, tapScreen} = await import('./emulator');
         const device = emulator(typeof args.serial === 'string' ? args.serial : undefined, typeof args.simulator === 'string' ? args.simulator : undefined, typeof args.app === 'string' ? args.app : undefined);
-        const tapped = await tapScreen(String(args.target), device);
+        recording?.select(JSON.stringify([device.target, device.app]));
+        const tapped = await tapScreen(String(args.target), device, action => recording?.tap(action));
         await new Promise(resolve => setTimeout(resolve, 1200));
         const screen = await readScreen(device);
         return [await image(screen.png, 1400), text(`tapped ${tapped}\n${formatScreen(screen)}`)];
@@ -199,7 +276,7 @@ export async function run(argv: string[]): Promise<number> {
     switch (request.method) {
       case 'initialize':
         reply({protocolVersion: PROTOCOL, capabilities: {tools: {}}, serverInfo: {name: 'screenshot-studio', version},
-          instructions: 'Make and check app store screenshots from real app captures. Start with describe_listing, edit theme.css / gallery.json / <locale>/copy.json, then check, render_card to see a card (its layout gives every box in card pixels), and view_image en-US/contact-phone.jpg after export to judge the whole strip. To capture the app itself, emulator_screen shows the capture emulator and the labels a tour taps, and emulator_tap moves around the app.'});
+          instructions: 'Make and check app store screenshots from real app captures. Start with describe_listing, edit theme.css / gallery.json / <locale>/copy.json, then check, render_card to see a card (its layout gives every box in card pixels), and view_image with the contactSheets path returned by describe_listing after export to judge the whole strip. To capture the app itself, emulator_screen shows the capture emulator and the labels a tour taps, and emulator_tap moves around the app.'});
         break;
       case 'notifications/initialized': case 'notifications/cancelled': break;
       case 'ping': reply({}); break;
@@ -207,7 +284,10 @@ export async function run(argv: string[]): Promise<number> {
       case 'tools/call': {
         const tool = tools.find(t => t.name === request.params?.name);
         if (!tool) { fail(-32602, `Unknown tool ${String(request.params?.name)}`); break; }
-        try { reply({content: await tool.call((request.params?.arguments as Record<string, unknown>) || {})}); }
+        try {
+          const result = await tool.call((request.params?.arguments as Record<string, unknown>) || {});
+          reply(Array.isArray(result) ? {content: result} : result);
+        }
         catch (error) { reply({content: [text((error as Error).message)], isError: true}); }
         break;
       }

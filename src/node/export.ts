@@ -10,8 +10,10 @@
  * --json prints the result as JSON (for agents and tools); exportListing() returns the same result.
  */
 import fs from 'node:fs';
+import {compareCard, type VisualChange} from './visual-diff';
 import {cardNote, type ExportDiagnostic} from './export-diagnostics';
-import {fastlaneFolder, outputProblems} from './outputs';
+import {fastlaneDestinations, stageMetadata} from './fastlane';
+import {outputProblems, sheetFile} from './outputs';
 import {renderImageRow} from './contact-sheet';
 import os from 'node:os';
 import {saveReport, tallyCards} from './export-report';
@@ -24,7 +26,7 @@ import {checkListing} from './check';
 import {loadListing, oldNames, readJson, requireListing, type ListingFiles} from './project';
 import {serve} from './server';
 import {launchBrowser} from './playwright';
-import {listingProblems, listingText, storeFor} from '../core/stores';
+import {listingProblems, storeFor} from '../core/stores';
 import {count} from '../core/layout';
 
 export interface ExportOptions {
@@ -42,6 +44,8 @@ export interface ExportOptions {
   fastlane?: boolean;
   /** Delete obsolete, unchanged images recorded by the studio. */
   prune?: boolean;
+  /** Render and inspect proposed changes without publishing. */
+  dryRun?: boolean;
   /** How many cards render at once (default: up to 4, one per CPU). */
   jobs?: number;
   /** Progress lines (default: console.log). */
@@ -62,6 +66,7 @@ export interface ExportedCard {
   diagnostics: ExportDiagnostic[];
   movedCallouts: number;
   /** Where the devices, headline and callouts landed, in card pixels. */
+  visualChange?: VisualChange;
   layout?: CardReport['layout'];
 }
 
@@ -84,9 +89,8 @@ export interface ExportResult {
   /** Why the export failed, when it did. */
   error?: string;
   locales: LocaleTally[];
+  changes?: import('./export-ownership').FileChange[];
 }
-
-const IMAGES = /\.(jpe?g|png|webp)$/i;
 
 type Column = number[];
 type Edges = [[Column, Column], [Column, Column]];
@@ -302,6 +306,7 @@ interface CardJob {
 /** What a gallery card's page leaves behind: the image and what the export checks and writes with it. */
 interface RenderedCard {
   report: CardReport;
+  visualChange?: VisualChange;
   bytes: Buffer;
   /** The fastlane copy, as PNG. */
   fastlane: Buffer | null;
@@ -362,7 +367,7 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
   const warnings: string[] = [];
   const cards: ExportedCard[] = [];
   const tallies: LocaleTally[] = [];
-  const outputs = new ExportFiles();
+  const outputs = new ExportFiles(options.dryRun);
   const warn: Run['warn'] = (message, location) => {
     diagnostics.push({...location, message, level: 'warning'});
     warnings.push(message);
@@ -373,6 +378,7 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
   const finish = (error?: string): ExportResult => {
     const result: ExportResult = {ok: error === undefined, cards, warnings, locales: tallies, diagnostics, ...(error !== undefined && {error})};
     if (!listing) return result;
+    if (options.dryRun) return {...result, changes: outputs.changes(path.join(listing, 'export-report.json'))};
     try { saveReport(listing, result, {locales: options.locales, gallery: options.gallery, card, strict: !!options.strict}); }
     catch (error) {
       const message = `Could not update export-report.json: ${(error as Error).message}`;
@@ -427,7 +433,9 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
     if (!hasCards && !hasStrips) throw new Error(`No cards or strips match this export. Check gallery.json and the selected languages. Default-only artwork needs ${files.defaultLocale}.`);
     const problems = outputProblems({...files, locales});
     if (problems.length) throw new Error(problems.map(p => `${p.file}: ${p.message}`).join('\n'));
-    const fastlane = fastlaneDestinations(files, locales, options);
+    const fastlane = fastlaneDestinations(files, locales, options, outputs);
+    if (!options.gallery && fastlane.size && placeholders.some(issue => locales.some(locale => issue.file === `${locale}/listing.json`)))
+      throw new Error('Fastlane export stopped. Replace the starter placeholders in listing.json listed by screenshot-studio check.');
     server = await serve(files.repo, 0, {listingRoot: listing});
     const address = server.address();
     const port = typeof address === 'object' && address ? address.port : 0;
@@ -443,17 +451,12 @@ export async function exportListing(options: ExportOptions = {}): Promise<Export
     for (const {locale, dir, galleries, written} of plans) {
       recordOutputs(outputs, dir, written, !options.gallery && card === undefined, !!options.prune,
         (message, file) => warn(message, {code: 'obsolete', locale, file, fix: 'Delete the obsolete file or export with --prune.'}), log);
-      for (const {destination} of galleries) {
-        if (!destination || !fs.existsSync(destination.dir)) continue;
-        const {prefix, dir} = destination;
-        for (const file of fs.readdirSync(dir)) {
-          const owned = prefix ? file.startsWith(prefix) && /^[1-9]\d*\.png$/.test(file.slice(prefix.length)) : IMAGES.test(file);
-          if (owned) outputs.retire(path.join(dir, file));
-        }
-      }
+      fastlane.get(locale)?.finish(galleries.flatMap(g => g.destination ? [g.destination] : []), file =>
+        warn(`Kept untracked or edited Fastlane image ${file}. Review it before uploading.`, {code: 'obsolete', locale, file, fix: 'Move unwanted images outside the upload folder.'}));
     }
     if (options.strict && warnings.length) throw new Error(`--strict: ${count(warnings.length, 'warning')}`);
-    outputs.publish();
+    outputs.validate();
+    if (!options.dryRun) outputs.publish();
     return finish();
   } catch (error) {
     return finish(error instanceof Error ? error.message : String(error));
@@ -500,37 +503,6 @@ function plan(run: Run): LocalePlan[] {
   });
 }
 
-// fastlane: Google Play defaults to fastlane/metadata/android/<locale>/images/phoneScreenshots; App Store defaults to
-// fastlane/metadata/<locale>/ for text and fastlane/screenshots/<locale>/ for screenshots (prefixed by gallery).
-function fastlaneDestinations(files: ListingFiles, languages: string[], options: ExportOptions) {
-  const result = new Map<string, {text: string; shots: Map<string, {dir: string; prefix: string}>}>();
-  if (!options.fastlane) return result;
-  const {config, profiles, defaultLocale} = files;
-  const ios = storeFor(config, profiles) === 'App Store';
-  const defaults: Record<string, string> = ios
-    ? Object.fromEntries(Object.keys(profiles).filter(k => profiles[k].platform === 'ios' && !profiles[k].defaultLocaleOnly).map(k => [k, '']))
-    : {phone: 'images/phoneScreenshots'};
-  const {dir = ios ? 'fastlane/metadata' : 'fastlane/metadata/android', screenshots = defaults,
-    screenshotLocales = [defaultLocale], locales = {}} = config.fastlane ?? {};
-  for (const locale of languages) {
-    const language = locales[locale] ?? locale;
-    const text = fastlaneFolder(files, dir, language);
-    const shots = new Map<string, {dir: string; prefix: string}>();
-    result.set(locale, {text, shots});
-    if (options.card !== undefined || !(screenshotLocales === 'all' || screenshotLocales.includes(locale))) continue;
-    for (const [kind, target] of Object.entries(screenshots)) {
-      if (!Object.hasOwn(files.galleries, kind) || (options.gallery && options.gallery !== kind)) continue;
-      if (target) shots.set(kind, {dir: fastlaneFolder(files, dir, language, target), prefix: ''});
-      else if (ios) {
-        if (/[\\/]/.test(kind)) throw new Error(`Invalid fastlane filename prefix "${kind}". Remove slashes from the gallery name.`);
-        shots.set(kind, {dir: fastlaneFolder(files, 'fastlane/screenshots', language), prefix: `${kind}-`});
-      }
-    }
-  }
-  return result;
-}
-
-/** Use a fresh page, in a context of its own, sized for a card of `kind`; it closes even when the card fails. */
 async function withCardPage<T>(run: Run, browser: Browser, locale: string, kind: string, use: (page: Page) => Promise<T>): Promise<T> {
   const {width, height} = run.profiles[kind];
   // studio.json "supersample": 2 renders at twice the resolution and downsamples, which keeps rotated and
@@ -573,8 +545,8 @@ async function renderCard(run: Run, page: Page, {locale, kind, index, slide, fil
   });
   await openPreview(page, `${run.base}/studio/preview.html?locale=${encodeURIComponent(locale)}&kind=${encodeURIComponent(kind)}&slide=${index}`, label, errors);
   const report: CardReport = JSON.parse(await page.locator('html').getAttribute('data-report') || '{}');
-  const fonts = await page.evaluate(() => [...document.fonts].map(f => f.status));
-  if (fonts.includes('error') || (slide.title && !fonts.includes('loaded'))) throw new Error(`Fonts failed to load: ${label}`);
+  const failedFonts = await page.evaluate(() => [...document.fonts].filter(f => f.status === 'error').map(f => f.family));
+  if (failedFonts.length) throw new Error([`Fonts failed to load for ${label}: ${failedFonts.join(', ')}. Check @font-face paths in theme.css.`, ...errors].join('\n'));
   if (!(report.fit > 0)) throw new Error(`Copy does not fit even at ${config.minFit || .72}× size; shorten it: ${label}`);
   const inside = (b: {x: number; y: number; width: number; height: number} | null) => !!b && b.x >= -.5 && b.y >= -.5 && b.x + b.width <= width + .5 && b.y + b.height <= height + .5;
   for (const el of await page.locator('[data-check-bounds]').all()) if (!inside(await el.boundingBox())) throw new Error(`Callout or label leaves the canvas: ${label}`);
@@ -587,7 +559,8 @@ async function renderCard(run: Run, page: Page, {locale, kind, index, slide, fil
   // Before edgeColumns, which hides the foreground.
   if (!slide.transparent) report.hardToRead = await hardToRead(page, width, height);
   const edges = report.continuous && !profiles[kind].defaultLocaleOnly ? await edgeColumns(page, width, height) : null;
-  return {report, bytes, fastlane, edges};
+  const visualChange = run.options.dryRun ? await compareCard(page, path.join(run.listing, locale, file), bytes) : undefined;
+  return {report, bytes, fastlane, edges, visualChange};
 }
 
 /** One card of a README strip, drawn for its place in the strip, as PNG. */
@@ -607,8 +580,8 @@ async function writeLocale(run: Run, plan: LocalePlan): Promise<boolean> {
     manifest.galleries[gallery.kind] = [];
     const edges = await writeCards(run, plan, gallery, manifest, written);
     checkSeams(run, locale, gallery.kind, edges);
-    if (options.card !== undefined || gallery.slides.length < 2 || profiles[gallery.kind].defaultLocaleOnly || (config.contactSheets || {})[gallery.kind] === false) continue;
-    await contactSheet(run, plan, gallery, manifest, written);
+    const sheet = sheetFile(config, gallery.kind, profiles[gallery.kind], gallery.slides.length);
+    if (options.card === undefined && sheet) await contactSheet(run, plan, gallery, manifest, written, sheet);
   }
   for (const strip of plan.strips) await writeStrip(run, plan, strip, written);
   writeListingText(run, locale);
@@ -624,10 +597,10 @@ async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryP
   const {kind, width, height, destination} = gallery;
   const edges: Edges[] = [];
   for (const {index: i, slide, file, label, rendered} of gallery.cards) {
-    const {report, bytes, fastlane, edges: edge} = await rendered();
+    const {report, bytes, fastlane, visualChange, edges: edge} = await rendered();
     run.outputs.write(path.join(dir, file), bytes);
     written.set(path.join(dir, file), imageDigest(bytes));
-    if (fastlane && destination) run.outputs.write(path.join(destination.dir, `${destination.prefix}${i + 1}.png`), fastlane);
+    if (fastlane && destination) run.fastlane.get(locale)!.write(path.join(destination.dir, `${destination.prefix}${i + 1}.png`), fastlane);
     if (edge) edges[i] = edge;
 
     const diagnostics: ExportDiagnostic[] = [];
@@ -643,7 +616,7 @@ async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryP
     if (report.widows?.length) warn(`${label}: "${report.widows.join('", "')}" is left on a short last line; reword or shorten the copy`, {...location, code: 'widow', fix: 'Reword or shorten the copy.'});
     const notes = diagnostics.map(issue => issue.message);
     const card: ExportedCard = {locale, kind, index: i, feature: slide.feature, file: path.join(locale, file).split(path.sep).join('/'), width, height, bytes: bytes.length, notes, diagnostics, movedCallouts: locale === defaultLocale ? 0 : report.movedCallouts.length};
-    run.cards.push({...card, layout: report.layout});
+    run.cards.push({...card, layout: report.layout, ...(visualChange && {visualChange})});
     manifest.galleries[kind].push({...card, file, slide: i, sources: run.gallery.requiredRaws(slide).map(raw => `raw/${raw}`)});
     log(`${label}${notes.length ? `  (${notes.join('; ')})` : ''}`);
   }
@@ -659,14 +632,16 @@ function checkSeams(run: Run, locale: string, kind: string, edges: Edges[]) {
 }
 
 /** Contact sheet: the set edge to edge, so seams can be checked at a glance. */
-async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, height}: GalleryPlan, manifest: Manifest, written: Map<string, string>) {
+async function contactSheet(run: Run, {locale, dir}: LocalePlan, {kind, width, height}: GalleryPlan, manifest: Manifest, written: Map<string, string>, sheet: string) {
   const h = width > height ? 600 : 960, w = Math.round(h * width / height);
   const cards = manifest.galleries[kind].map(({file}) => {
     const label = `${locale}/${file}`;
-    const staged = path.relative(run.listing, run.outputs.staged(path.join(dir, file)));
+    const source = run.outputs.staged(path.join(dir, file));
+    if (run.options.dryRun) return {label, src: `data:image/${file.endsWith('.png') ? 'png' : 'jpeg'};base64,${fs.readFileSync(source).toString('base64')}`};
+    const staged = path.relative(run.listing, source);
     return {label, src: `${run.base}/${run.gallery.encodeAssetPath(staged.split(path.sep).join('/'))}`};
   });
-  const output = path.join(dir, run.config.contactSheets?.[kind] || `contact-${kind}.jpg`);
+  const output = path.join(dir, sheet);
   const bytes = await renderImageRow(run.browser, output, cards, w, h, 90);
   run.outputs.write(output, bytes);
   written.set(output, imageDigest(bytes));
@@ -692,16 +667,8 @@ function writeListingText(run: Run, locale: string) {
   const store = storeFor(run.config, run.profiles);
   const words = readJson<Listing | null>(path.join(run.listing, locale, 'listing.json'), null);
   for (const problem of words ? listingProblems(words, store) : []) run.warn(`${locale}/listing.json ${problem.message}`, {code: 'listing', locale, file: `${locale}/listing.json`, path: problem.field, fix: `Shorten the field to fit ${store}.`});
-  const dir = run.fastlane.get(locale)?.text;
-  if (!dir || !words) return;
-  type ListingField = 'title' | 'subtitle' | 'promotionalText' | 'keywords' | 'description' | 'whatsNew' | 'shortDescription' | 'fullDescription';
-  const fields: readonly (readonly [ListingField, string])[] = store === 'App Store'
-    ? [['title', 'name'], ['subtitle', 'subtitle'], ['promotionalText', 'promotional_text'], ['keywords', 'keywords'], ['description', 'description'], ['whatsNew', 'release_notes']]
-    : [['title', 'title'], ['shortDescription', 'short_description'], ['fullDescription', 'full_description']];
-  for (const [field, name] of fields) {
-    const value = listingText(words, store, field);
-    if (value !== undefined) run.outputs.write(path.join(dir, `${name}.txt`), `${value.trimEnd()}\n`);
-  }
+  const lane = run.fastlane.get(locale);
+  if (lane && words && !run.options.gallery) stageMetadata(run, lane, words);
 }
 
 /** The summary table the command line prints. */
@@ -723,17 +690,22 @@ export async function run(argv: string[]): Promise<number> {
     strict: {type: 'boolean'},
     fastlane: {type: 'boolean'},
     prune: {type: 'boolean'},
+    'dry-run': {type: 'boolean'},
     jobs: {type: 'string'},
     json: {type: 'boolean'},
   }, {usage: usage('export')});
   const json = !!values.json;
   const result = await exportListing({
     locales: values.locale === undefined ? undefined : [values.locale], gallery: values.gallery, card: values.card,
-    strict: !!values.strict, fastlane: !!values.fastlane, prune: !!values.prune,
+    strict: !!values.strict, fastlane: !!values.fastlane, prune: !!values.prune, dryRun: !!values['dry-run'],
     jobs: parseIntOption(values.jobs, '--jobs', {min: 1}), log: json ? () => {} : undefined,
   });
   if (json) console.log(JSON.stringify(result, null, 2));
   else {
+    if (result.changes) {
+      console.log('Dry run. No files published.');
+      for (const change of result.changes) console.log(`${change.action}  ${change.file}`);
+    }
     console.log(`\n${formatSummary(result)}`);
     if (result.error) console.error(`\n${result.error}`);
   }

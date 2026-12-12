@@ -55,6 +55,12 @@ export const HELP: Record<string, CommandHelp> = {
     ],
     listing: true,
   },
+  review: {
+    summary: 'Check and render without publishing. Exit nonzero on errors or warnings',
+    usage: '[--json]',
+    options: [['--json', 'Readiness and prioritized findings for all languages'], LISTING],
+    listing: true,
+  },
   check: {
     summary: 'Check every file without rendering (fast; run it after each edit)',
     usage: '[--json]',
@@ -63,13 +69,14 @@ export const HELP: Record<string, CommandHelp> = {
   },
   export: {
     summary: 'Render and check every card',
-    usage: '[--locale de-DE] [--gallery phone] [--card home] [--strict] [--fastlane] [--prune] [--jobs 4] [--json]',
+    usage: '[--locale de-DE] [--gallery phone] [--card home] [--strict] [--fastlane] [--dry-run] [--prune] [--jobs 4] [--json]',
     options: [
       ['--locale <locale>', 'Only this language'],
       ['--gallery <name>', 'Only this gallery (phone, tablet7…), or strips for the README strips'],
       ['--card <feature|index>', 'Only this card: its feature name (with --gallery), or its index from 0; quick while editing'],
       ['--strict', 'Fail on any warning, and on languages still borrowing the reference\'s words, captures or callout places'],
-      ['--fastlane', 'Also write fastlane\'s folders (Play, App Store) and F-Droid metadata'],
+      ['--fastlane', 'Write Fastlane images and metadata (gallery only writes images, single card stays local)'],
+      ['--dry-run', 'Render and list proposed creates, replacements and deletions without publishing'],
       ['--prune', 'Delete unchanged images recorded by a previous export that are no longer generated'],
       ['--jobs <n>', 'Cards rendered at once (default: up to 4)'],
       ['--json', 'The result as JSON: every file written, its notes and the warnings'],

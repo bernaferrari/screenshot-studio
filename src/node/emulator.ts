@@ -15,6 +15,7 @@ import {goBack, matcher, openApp, readTree, tapNode, tapPoint, type Target, type
 import {loadListing, findListing} from './project';
 import {Simulator} from './capture/simulator';
 import {findSimulator} from './ios';
+import type {RecordedTap} from './capture/recording';
 import {usage} from '../cli/commands';
 
 export interface ScreenElement {
@@ -88,16 +89,20 @@ export function formatScreen(screen: Screen): string {
 }
 
 /** Tap an element by its label (whole, then containing, case-insensitive) or a point "x,y" in pixels; or go back. */
-export async function tapScreen(target: string, device = emulator()): Promise<string> {
+export async function tapScreen(target: string, device = emulator(), record?: (tap: RecordedTap) => void): Promise<string> {
   await front(device);
-  if (target === 'back') { await goBack(device.target); return 'back'; }
+  if (target === 'back') { await goBack(device.target); record?.({back: true}); return 'back'; }
   const {nodes} = await readTree(device.target);
   const point = target.match(/^(\d+)\s*,\s*(\d+)$/);
-  if (point) { await tapPoint(device.target, Number(point[1]), Number(point[2])); return `${point[1]},${point[2]}`; }
+  if (point) { await tapPoint(device.target, Number(point[1]), Number(point[2])); record?.({x: Number(point[1]), y: Number(point[2])}); return `${point[1]},${point[2]}`; }
   const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const hit = nodes.find(matcher(new RegExp(escaped, 'i'))) || nodes.find(matcher(new RegExp(`.*${escaped}.*`, 'i'))) || nodes.find(node => node.id === target);
   if (!hit) throw new Error(`Nothing on screen is labelled "${target}". Run \`npx screenshot-studio screen\` to see the labels.`);
   await tapNode(device.target, hit);
+  const label = hit.text || hit.desc;
+  const [l,t,r,b] = hit.b;
+  record?.(label && nodes.filter(node => node.text === label || node.desc === label).length === 1
+    ? {label} : {x: Math.round((l+r)/2), y: Math.round((t+b)/2)});
   return hit.text || hit.desc || hit.id || hit.path;
 }
 
@@ -116,14 +121,15 @@ export async function run(argv: string[]): Promise<number> {
   try {
     const device = emulator(values.serial, values.simulator, values.app);
     const tap = values.back ? 'back' : values.tap;
+    const tapped = tap ? await tapScreen(tap, device) : undefined;
     if (tap) {
-      console.log(`tapped ${await tapScreen(tap, device)}`);
+      if (!values.json) console.log(`tapped ${tapped}`);
       await sleep(1200);
     }
     const screen = await readScreen(device);
     const out = path.resolve(values.out || 'screen.png');
     fs.writeFileSync(out, screen.png);
-    if (values.json) console.log(JSON.stringify({device: screen.serial, width: screen.width, height: screen.height, image: out, ...(screen.dialog && {dialog: screen.dialog}), elements: screen.elements}, null, 2));
+    if (values.json) console.log(JSON.stringify({tapped, device: screen.serial, width: screen.width, height: screen.height, image: out, ...(screen.dialog && {dialog: screen.dialog}), elements: screen.elements}, null, 2));
     else console.log(`${formatScreen(screen)}\nscreenshot: ${path.relative(process.cwd(), out) || out}`);
     return 0;
   } catch (error) { console.error((error as Error).message); return 1; }

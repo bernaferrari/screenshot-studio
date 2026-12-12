@@ -30,7 +30,7 @@ test('partial exports preserve manifests, invalid selectors fail, strict failure
   assert.equal(fs.readFileSync(path.join(dest,'title.txt'),'utf8'),'Original');
   write('en-US/listing.json',{title:'Changed',shortDescription:'A useful app',fullDescription:'Description'});
   const success=await run({card:0,fastlane:true});assert.equal(success.ok,true,success.error);
-  assert.equal(fs.readFileSync(path.join(dest,'title.txt'),'utf8'),'Changed\n');
+  assert.equal(fs.readFileSync(path.join(dest,'title.txt'),'utf8'),'Original');
 });
 test('recapture skips runs excluded by the selected profile and exports literal paths',async t=>{
   const {listing}=fixture(t),lines=[];
@@ -429,6 +429,7 @@ test('a report write failure leaves published images and pruning in place', asyn
   for (const file of files) fs.writeFileSync(file, 'original');
   const digest = require('node:crypto').createHash('sha256').update('original').digest('hex');
   write('en-US/.studio-outputs.json', {'retired.png': digest});
+  write('en-US/.studio-fastlane.json', Object.fromEntries(['1.png','2.png'].map(name => [path.relative(root, path.join(lane, name)).split(path.sep).join('/'), digest])));
   // An unwritable report destination fails after the last image has been published.
   fs.mkdirSync(path.join(listing, 'export-report.json'));
   const failed = await exportListing({listing, fastlane: true, prune: true, jobs: 1, log() {}});
@@ -468,4 +469,72 @@ test('fastlane rejects screenshot paths outside their language folder before ren
     assert.deepEqual(result.cards, []);
   }
   assert.equal(fs.readFileSync(path.join(raw, 'capture.png'), 'utf8'), 'original');
+});
+
+test('Fastlane preserves skipped imports and edited files, retires only its own bytes, dry runs publish nothing', async t => {
+  const {root, listing, write} = fixture(t);
+  const meta = path.join(root, 'fastlane/metadata/android/en-US');
+  const lane = path.join(meta, 'images/phoneScreenshots');
+  fs.mkdirSync(lane, {recursive: true});
+  const original = path.join(lane, 'skipped.jpg'), title = path.join(meta, 'title.txt');
+  fs.writeFileSync(original, 'source');
+  fs.writeFileSync(title, 'Original');
+  const run = options => exportListing({listing, fastlane: true, jobs: 1, log() {}, ...options});
+  write('en-US/listing.json', {title: 'Original', fullDescription: 'Up to 4,000 characters.'});
+  const blocked = await run({dryRun: true});
+  assert.match(blocked.error, /placeholder/);
+  assert.equal(fs.existsSync(path.join(meta, 'full_description.txt')), false);
+  write('en-US/listing.json', {title: 'Original', fullDescription: 'My description'});
+  write('en-US/copy.json', {one: {title: 'Your headline'}});
+  assert.match((await run({gallery: 'phone', dryRun: true})).error, /placeholder/);
+  write('en-US/copy.json', {});
+  const before = fs.readdirSync(root, {recursive: true}).sort();
+  const dry = await run({dryRun: true});
+  assert.equal(dry.ok, true, dry.error);
+  assert.ok(dry.changes.some(c => c.action === 'create' && c.file === path.join(lane, '1.png')));
+  assert.deepEqual(fs.readdirSync(root, {recursive: true}).sort(), before);
+  const first = await run({});
+  assert.equal(first.ok, true, first.error);
+  assert.ok(first.warnings.some(w => w.includes('skipped.jpg')));
+  write('gallery.json', {phone: [{feature: 'one'}]});
+  fs.writeFileSync(title, 'Manual edit');
+  const conflict = await run({});
+  assert.match(conflict.error, /title.txt/);
+  assert.equal(fs.readFileSync(title, 'utf8'), 'Manual edit');
+  assert.equal(fs.existsSync(path.join(lane, '2.png')), true);
+  const gallery = await run({gallery: 'phone'});
+  assert.equal(gallery.ok, true, gallery.error);
+  assert.equal(fs.existsSync(path.join(lane, '2.png')), false);
+  fs.writeFileSync(path.join(lane, '1.png'), 'edited image');
+  assert.match((await run({gallery: 'phone'})).error, /1.png/);
+  assert.equal(fs.readFileSync(original, 'utf8'), 'source');
+  assert.equal(fs.readFileSync(path.join(lane, '1.png'), 'utf8'), 'edited image');
+});
+
+test('system fonts render with inline titles and missing web fonts name their URL', async t => {
+  const {listing, write} = fixture(t);
+  write('gallery.json', {phone: [{feature:'one', title:'Hi'}]});
+  const css = path.join(listing, 'theme.css');
+  const run = () => exportListing({listing, dryRun:true, log() {}});
+  fs.writeFileSync(css, 'body{font:12px system-ui}');
+  const system = await run();
+  assert.equal(system.ok, true, system.error);
+  fs.writeFileSync(css, '@font-face{font-family:Lost;src:url("missing.woff2")}body{font:12px Lost}');
+  assert.match((await run()).error, /missing\.woff2/);
+});
+
+test('review compares visible changes to the last published card without modifying it', async t => {
+  const {reviewListing} = require('../studio/studio.cjs');
+  const {listing, write} = fixture(t);
+  write('gallery.json', {phone:[{feature:'one'}]});
+  const first = await exportListing({listing, log() {}});
+  assert.equal(first.ok, true, first.error);
+  const report = path.join(listing, 'export-report.json');
+  const image = path.join(listing, first.cards[0].file);
+  const original = [report, image].map(file => fs.readFileSync(file));
+  fs.writeFileSync(path.join(listing, 'theme.css'), 'body{background:black}');
+  const review = await reviewListing(listing);
+  assert.equal(review.rendered, 1);
+  assert.equal(review.changes[0].visualChange.changedPercent, 100);
+  assert.deepEqual([report, image].map(file => fs.readFileSync(file)), original);
 });

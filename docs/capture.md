@@ -274,3 +274,9 @@ tour per language, and exports. `--boot` boots those simulators first and leaves
 --simulator NAME` shows a booted simulator's screen and labels, as for the emulator.
 
 For App Store text and screenshot destinations, see [Languages and export](languages-and-export.md#fastlane-and-f-droid).
+
+## Record a draft with MCP
+
+Open the capture app on its launch screen. Call `record_tour` with `{"action":"start","app":"com.example.capture"}`, then mark the first screen with `{"action":"shot","name":"01-home"}`. Navigate using `emulator_tap` in the same session and mark each new scene with another shot. Finish with `{"action":"finish"}` or discard the draft with `{"action":"cancel"}`.
+
+The tool returns TypeScript for a light-theme tour. Review it before saving it as `store-listing/capture.tour.ts`. It records successful MCP taps and back actions. Gestures outside the MCP session are invisible. Ambiguous labels and point taps use device coordinates, which may need adjustment on other devices. A shot names a scene, and running the tour captures it.

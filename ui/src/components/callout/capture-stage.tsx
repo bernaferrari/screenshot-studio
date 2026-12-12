@@ -43,7 +43,7 @@ export function CaptureStage({
     capturePoint(e.clientX, e.clientY, image!.getBoundingClientRect(), size);
   return (
     <div
-      className="capture-stage relative inline-block max-w-full touch-none"
+      className={`capture-stage relative inline-block max-w-full touch-none ${mode === "box" ? "cursor-crosshair" : "cursor-pointer"}`}
       onPointerDown={(e) => {
         if (e.button !== 0 || !size || busy) return;
         e.preventDefault();
@@ -67,6 +67,11 @@ export function CaptureStage({
           const node = nodeAt(nodes, ...point(e, size), containers);
           if (node) dispatch({ type: "select", node });
         }
+        if (start.current && mode === "box" && size)
+          dispatch({
+            type: "box",
+            box: boxBetween(start.current, point(e, size)),
+          });
         start.current = null;
       }}
       onPointerCancel={() => {
@@ -83,8 +88,21 @@ export function CaptureStage({
       />
       {box && size && (
         <div
-          className="pointer-events-none absolute border-2 border-primary bg-primary/10"
-          style={boxStyle(box, size)}
+          data-testid="callout-preview"
+          className="pointer-events-none absolute shadow-lg ring-2 ring-indigo-500"
+          style={{
+            ...boxStyle(box, size),
+            ...(box.w > 0 &&
+              box.h > 0 &&
+              !start.current && {
+                backgroundImage: `url(${JSON.stringify(url)})`,
+                backgroundSize: `${(100 * size.width) / box.w}% ${(100 * size.height) / box.h}%`,
+                backgroundPosition: `${(100 * box.x) / Math.max(1, size.width - box.w)}% ${(100 * box.y) / Math.max(1, size.height - box.h)}%`,
+                backgroundRepeat: "no-repeat",
+                borderRadius: `${(100 * Number(pick.radius)) / box.w}% / ${(100 * Number(pick.radius)) / box.h}%`,
+                transform: `scale(${Math.max(1, Math.min(3, Number(pick.mag)))})`,
+              }),
+          }}
         />
       )}
       {hovered &&

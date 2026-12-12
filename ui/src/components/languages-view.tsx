@@ -1,3 +1,4 @@
+import { MissingCaptures } from "./missing-captures";
 import { useState } from "react";
 import { Image, Languages, Type } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import {
   type ProjectSession,
 } from "@/lib/project";
 import type { Route } from "@/lib/route";
-import type { LocaleCoverage, StudioProject } from "@/lib/types";
+import type { LocaleCoverage, ReviewIssue, StudioProject } from "@/lib/types";
 
 type Filter = "all" | "work" | "complete";
 interface Row {
@@ -35,11 +36,13 @@ export function LanguagesView({
   session,
   model,
   route,
+  issues,
   summary,
 }: {
   session: ProjectSession;
   model: ProjectModel;
   route: Route;
+  issues: ReviewIssue[];
   summary: StudioProject | undefined;
 }) {
   const [query, setQuery] = useState(""),
@@ -151,6 +154,12 @@ export function LanguagesView({
                 <LanguageRow
                   key={row.locale}
                   row={row}
+                  model={model}
+                  missing={
+                    issues.find(
+                      (i) => i.locale === row.locale && i.missingCaptures,
+                    )?.missingCaptures
+                  }
                   reference={model.reference}
                   route={route}
                 />
@@ -177,8 +186,8 @@ export function LanguagesView({
         </TabsContent>
       </Tabs>
       <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
-        Words include unsaved edits; captures, layout maps and exports count
-        the files on disk.
+        Words include unsaved edits. Export counts include images that use
+        reference captures.
       </p>
     </div>
   );
@@ -186,10 +195,14 @@ export function LanguagesView({
 
 function LanguageRow({
   row,
+  missing,
+  model,
   reference,
   route,
 }: {
   row: Row;
+  missing?: string[];
+  model: ProjectModel;
   reference: string;
   route: Route;
 }) {
@@ -210,7 +223,7 @@ function LanguageRow({
   ];
   return (
     <li
-      className="language-row grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2.5 px-4 py-3 transition-colors hover:bg-muted/40 @min-[52rem]/languages:grid-cols-[minmax(12rem,1fr)_9.5rem_minmax(16rem,1.6fr)_auto]"
+      className="language-row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-3 transition-colors hover:bg-muted/40 @min-[52rem]/languages:grid-cols-[minmax(11rem,1fr)_9rem_minmax(15rem,1.6fr)_13rem]"
       data-locale={locale}
       aria-label={name}
     >
@@ -222,7 +235,7 @@ function LanguageRow({
           {locale.split("-")[0].toUpperCase()}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{name}</p>
+          <p className="text-sm font-medium">{name}</p>
           <p className="font-mono text-[11px] text-muted-foreground">
             {locale}
             {locale === reference ? " · reference" : ""}
@@ -275,25 +288,39 @@ function LanguageRow({
           );
         })}
       </dl>
-      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @min-[52rem]/languages:col-start-4">
+      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @min-[52rem]/languages:col-start-4 @max-[28rem]/languages:col-span-2 @max-[28rem]/languages:col-start-1 @max-[28rem]/languages:row-start-4 @max-[28rem]/languages:justify-start">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="sm"
           aria-label={`View ${name} gallery`}
           title="Gallery"
           className="text-muted-foreground"
           onClick={() => route.go({ view: "gallery", locale, card: null })}
         >
           <Image />
+          <span className="@min-[28rem]/languages:hidden">Gallery</span>
         </Button>
+        {missing?.length ? (
+          <MissingCaptures
+            locale={locale}
+            files={missing}
+            model={model}
+            route={route}
+          />
+        ) : null}
         <Button
           variant="ghost"
           size="sm"
+          title="Edit words"
           aria-label={`Edit ${name} copy`}
           onClick={() => route.go({ view: "copy", locale })}
         >
           <Type />
-          Edit words
+          <span
+            className={missing?.length ? "@min-[28rem]/languages:hidden" : ""}
+          >
+            Edit words
+          </span>
         </Button>
       </div>
     </li>

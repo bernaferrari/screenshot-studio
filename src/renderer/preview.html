@@ -7,5 +7,10 @@
 <link rel="stylesheet" href="studio.css">
 <link rel="stylesheet" href="../theme.css">
 <body></body>
+<script>
+  addEventListener('error', event => {
+    if (event.message) document.documentElement.dataset.renderError = event.message;
+  });
+</script>
 <script type="module" src="render.js"></script>
 </html>
