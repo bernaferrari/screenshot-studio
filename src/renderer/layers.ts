@@ -1,5 +1,6 @@
 // What CSS sees of a card besides its elements: its words as data attributes, its layers, and SVG attributes that
 // use CSS functions, moved where CSS applies them.
+import {encodeAssetPath} from '../core/gallery';
 import {fillWords, parseHeadline} from '../core/layout';
 import type {Layer} from '../core/types';
 import {appendRuns} from './text';
@@ -36,14 +37,14 @@ export async function addLayers(main: HTMLElement, layers: Layer[], words: Recor
   for (const layer of layers) {
     let element: HTMLElement | SVGElement;
     if (layer.src && /\.svg$/i.test(layer.src)) {
-      const response = await fetch(`../${layer.src}`);
+      const response = await fetch(`../${encodeAssetPath(layer.src)}`);
       if (!response.ok) throw new Error(`Cannot load layer ${layer.src}`);
       const svg = new DOMParser().parseFromString(await response.text(), 'image/svg+xml').querySelector('svg');
       if (!svg) throw new Error(`Layer ${layer.src} isn't an SVG`);
       element = document.importNode(svg, true);
       cssAttributes(element);
     } else if (layer.src) {
-      const img = Object.assign(document.createElement('img'), {src: `../${layer.src}`, alt: ''});
+      const img = Object.assign(document.createElement('img'), {src: `../${encodeAssetPath(layer.src)}`, alt: ''});
       await img.decode().catch(() => { throw new Error(`Cannot load layer ${layer.src}`); });
       element = img;
     } else {

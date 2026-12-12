@@ -12,6 +12,34 @@ export function sheetFormat(file: string): 'png' | 'jpeg' | undefined {
   if (extension === '.jpg' || extension === '.jpeg') return 'jpeg';
 }
 
+/** Resolve existing symlinks even when the output directory has not been created yet. */
+function physical(file: string): string {
+  let parent = file;
+  for (;;) {
+    try { fs.lstatSync(parent); break; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') throw error;
+      parent = path.dirname(parent);
+    }
+  }
+  return path.join(fs.realpathSync(parent), path.relative(parent, file));
+}
+
+/** Fastlane replaces every image in a screenshot folder. Keep those writes separate from app sources. */
+export function fastlaneFolder(files: ListingFiles, base: string, language: string, screenshots?: string): string {
+  if (!language || /[\\/]/.test(language) || language === '.' || language === '..')
+    throw new Error(`Invalid fastlane language "${language}". Use a single folder name in fastlane.locales.`);
+  const parent = path.join(files.repo, base);
+  const metadata = path.join(parent, language);
+  const folder = screenshots ? path.join(metadata, screenshots) : metadata;
+  const root = physical(parent), locale = physical(metadata), destination = physical(folder);
+  if (!inside(root, locale) || root === locale || inside(fs.realpathSync(files.listing), destination) ||
+      (screenshots && (path.isAbsolute(screenshots) || !inside(metadata, folder) || !inside(locale, destination) || locale === destination))) {
+    throw new Error(`Unsafe fastlane destination ${folder}. Keep each screenshot folder under its language folder and outside ${files.listing}.`);
+  }
+  return folder;
+}
+
 type OutputOwner = {file: string; path?: string};
 
 export function outputProblems(files: ListingFiles): (OutputOwner & {message: string})[] {
@@ -31,17 +59,6 @@ export function outputProblems(files: ListingFiles): (OutputOwner & {message: st
   }
   for (const locale of files.locales) {
     const root = path.resolve(files.listing, locale), destinations = new Map<string, OutputOwner>();
-    const physical = (file: string): string => {
-      let parent = file;
-      for (;;) {
-        try { fs.lstatSync(parent); break; }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && (error as NodeJS.ErrnoException).code !== 'ENOTDIR') throw error;
-          parent = path.dirname(parent);
-        }
-      }
-      return path.join(fs.realpathSync(parent), path.relative(parent, file));
-    };
     let physicalRoot: string;
     try { physicalRoot = physical(root); }
     catch { problems.push({file: 'studio.json', message: `Cannot resolve output folder ${locale}. Repair its symbolic links or choose another locale folder.`}); continue; }

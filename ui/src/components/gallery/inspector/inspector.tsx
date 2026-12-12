@@ -58,6 +58,7 @@ export function Inspector({
   const report = state?.status === "ready" ? state.report : null,
     attention =
       state?.status === "failed" ||
+      state?.status === "missing" ||
       issues.length > 0 ||
       reportNotes(report, model.reference).length > 0,
     clean = state?.status === "ready" && !attention;
@@ -94,6 +95,7 @@ export function Inspector({
             size="icon"
             aria-label="Open in viewer"
             title="Open in viewer"
+            disabled={state?.status === "missing"}
             onClick={onView}
           >
             <Maximize2 />

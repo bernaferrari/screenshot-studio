@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
-import type {StudioConfig, Profiles, Galleries, Card, Copy} from '../../core/types';
+import type {StudioConfig, Profiles, Galleries, Copy} from '../../core/types';
 import {readJson as read} from '../project';
 
 /** An entry in the workspace registry, ~/.screenshot-studio/projects.json. */
@@ -120,7 +120,6 @@ const MARKERS = ['screenshots', 'docs/screenshots', 'store-listing', 'fastlane/m
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 const errorCode = (error: unknown): string | undefined =>
   error && typeof error === 'object' && 'code' in error ? String((error as {code: unknown}).code) : undefined;
-const localePattern = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const exists = (file: string): boolean => { try { return fs.statSync(file).isFile(); } catch { return false; } };
 /** A path under the home folder as ~/…, the way people read their own folders. */
 export function displayPath(file: string): string {
@@ -238,23 +237,21 @@ export function createWorkspaceStore({registryFile = process.env.SCREENSHOT_STUD
           previews: library.files.slice(0, 4).map(image => ({url: assetURL(project.id, image.file), source: 'capture', feature: path.basename(image.file)}))};
       }
       const config = read<StudioConfig>(path.join(listing, 'studio.json')), profiles = read<Profiles>(path.join(listing, 'profiles.json')), layout = read<Galleries>(path.join(listing, 'gallery.json'));
-      const {cardsFor, devicesFor, nodesFile, outputFile, requiredCopyFields} = await import('../../core/gallery');
+      const {LOCALE, cardsFor, requiredRaws, mappedRaws, nodesFile, outputFile, requiredCopyFields} = await import('../../core/gallery');
       const reference = config.defaultLocale || 'en-US', languages = config.locales || [reference];
-      if (!languages.length || languages.some(locale => !localePattern.test(locale))) throw Error('studio.json has an invalid language list.');
+      if (!languages.length || languages.some(locale => !LOCALE.test(locale))) throw Error('studio.json has an invalid language list.');
       const copy = read<Copy>(path.join(listing, reference, 'copy.json'), {});
       // A field left empty in the reference on purpose (README art without a headline) needs no translation.
       const fieldsFor = (locale: string) => requiredCopyFields(layout, profiles, copy, locale, reference);
       const raws = new Set<string>(), outputs: (Omit<Preview, 'url' | 'source'> & {kind: string; file: string; raws: string[]; mapped: string[]})[] = [], galleries: GallerySummary[] = [];
-      const requiredRaws = (card: Card): string[] => [...devicesFor(card).map(d => d.raw), ...(card.callouts || []).map(c => c.raw).filter((raw): raw is string => Boolean(raw))];
-      // Only callouts read layout maps: the capture each one lifts its region from.
-      const mappedRaws = (card: Card): string[] => (card.callouts || []).map(c => c.raw || devicesFor(card)[c.device || 0]?.raw).filter((raw): raw is string => Boolean(raw));
       for (const kind of Object.keys(layout)) {
         if (!profiles[kind]) throw Error(`profiles.json is missing ${kind}.`);
         const cards = cardsFor(layout, kind);
         galleries.push({kind, label: profiles[kind].label || kind, cards: cards.length, width: profiles[kind].width, height: profiles[kind].height});
         for (const [index, card] of cards.entries()) {
-          outputs.push({kind, feature: card.feature, file: outputFile(kind, card, index), width: profiles[kind].width, height: profiles[kind].height, defaultLocaleOnly: profiles[kind].defaultLocaleOnly, raws: requiredRaws(card), mapped: mappedRaws(card)});
-          requiredRaws(card).forEach(raw => raws.add(raw));
+          const sources = requiredRaws(card);
+          outputs.push({kind, feature: card.feature, file: outputFile(kind, card, index), width: profiles[kind].width, height: profiles[kind].height, defaultLocaleOnly: profiles[kind].defaultLocaleOnly, raws: sources, mapped: mappedRaws(card)});
+          sources.forEach(raw => raws.add(raw));
         }
       }
       const locales: LocaleCoverage[] = [], totals: CoverageTotals = {fields: 0, translated: 0, captures: 0, expectedCaptures: 0, layouts: 0, expectedLayouts: 0, exports: 0, expectedExports: 0};

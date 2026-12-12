@@ -96,7 +96,12 @@ fs.writeFileSync(f,JSON.stringify(s));process.stdout.write(out);
   fs.writeFileSync(path.join(root,'gallery.json'), '{}');
   fs.writeFileSync(path.join(root,'profiles.json'),JSON.stringify({phone:{width:200,height:400,captureWidth:200,captureHeight:400,captureDensity:160}}));
   const dimensions=path.join(root,'dimensions.json'),tour=path.join(root,'capture.tour.ts');
-  fs.writeFileSync(tour,`import fs from 'node:fs';export default {app:'example.app',tapMap:false,async run(d){if(fs.existsSync(${JSON.stringify(dimensions)})){await d.launch({extras:{screenshotScene:'settings'}});return;}await d.rotate(true);const landscape=[d.width,d.height];await d.rotate(false);fs.writeFileSync(${JSON.stringify(dimensions)},JSON.stringify({landscape,portrait:[d.width,d.height]}));throw new Error('intentional failure');}};`);
+  const map = path.join(root, 'en-US/raw/tap-map.json');
+  fs.mkdirSync(path.dirname(map), {recursive: true});
+  fs.writeFileSync(map, '{"home":"0.1"}');
+  fs.writeFileSync(tour,`import fs from 'node:fs';export default {app:'example.app',async run(d){if(fs.existsSync(${JSON.stringify(dimensions)})){
+    if (JSON.parse(fs.readFileSync(${JSON.stringify(map)}, 'utf8')).home !== '0.1') throw new Error('Failed tour replaced the saved tap map');
+    await d.launch({extras:{screenshotScene:'settings'}});return;}await d.rotate(true);const landscape=[d.width,d.height];await d.rotate(false);fs.writeFileSync(${JSON.stringify(dimensions)},JSON.stringify({landscape,portrait:[d.width,d.height]}));throw new Error('intentional failure');}};`);
   const previous=process.env.PATH;process.env.PATH=root+path.delimiter+previous;
   try {
     const {recapture}=require('../studio/studio.cjs');
@@ -180,4 +185,29 @@ console.log('0');
   assert.equal(run.status, 1);
   assert.match(run.stderr, /dedicated Android emulator/);
   for (const command of fs.readFileSync(log, 'utf8').trim().split('\n')) assert.match(command, /^-s handset shell getprop /);
+});
+
+test('recapture validates profiles and retry limits before building, and only needs selected simulators', async t => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const {recapture, runTour} = require('../studio/studio.cjs');
+  const listing = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-plan-'));
+  t.after(() => fs.rmSync(listing, {recursive: true, force: true}));
+  const write = (file, data) => fs.writeFileSync(path.join(listing, file), JSON.stringify(data));
+  const device = {width: 400, height: 800, captureWidth: 400, captureHeight: 800, platform: 'ios'};
+  write('profiles.json', {phone: {...device, simulator: 'Test'}, tablet: device});
+  write('gallery.json', {});
+  const tour = path.join(listing, 'capture.tour.ts');
+  fs.writeFileSync(tour, 'export default {app: "test.app", scenes: {}}');
+  const log = [];
+  const run = capture => {
+    write('studio.json', {capture: {platform: 'ios', build: 'example-build', ...capture}});
+    return recapture({listing, dryRun: true, export: false, log: line => log.push(line)});
+  };
+  for (const retries of [-1, 1.5, '2']) assert.match((await run({retries})).error, /capture.retries/);
+  assert.match((await run({runs: [{profiles: ['phone', 'typo']}]})).error, /typo/);
+  await assert.rejects(runTour(tour, {listing, locale: 'en-US', profiles: ['phone', 'typo']}), /typo/);
+  assert.deepEqual(log, []);
+  const result = await run({runs: [{profiles: ['phone']}]});
+  assert.ok(result.ok, result.error);
+  assert.match(log.join('\n'), /--profile phone/);
 });

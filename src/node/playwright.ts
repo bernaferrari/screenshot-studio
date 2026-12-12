@@ -46,7 +46,7 @@ export async function launchBrowser(log: (line: string) => void = line => consol
     const cli = path.join(findPlaywright()!, 'cli.js');
     log('Downloading Chromium to render the cards (once, about 100 MB)…');
     const {spawnSync} = require('node:child_process') as typeof import('node:child_process');
-    const done = spawnSync(process.execPath, [cli, 'install', '--only-shell', 'chromium'], {stdio: ['ignore', 'inherit', 'inherit']});
+    const done = spawnSync(process.execPath, [cli, 'install', '--only-shell', 'chromium'], {stdio: ['ignore', 2, 2]});
     if (done.status !== 0) throw new Error('Chromium could not be downloaded. Check the connection and try again, or run `npx playwright install chromium`.');
     return chromium.launch();
   }

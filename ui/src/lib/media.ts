@@ -1,7 +1,7 @@
 // What the image viewer shows, and where a card's artwork lives.
 import { asset } from "./api";
 import { language, pretty } from "./format";
-import { outputFile, type ProjectModel } from "./project";
+import { encodeAssetPath, outputFile, type ProjectModel } from "./project";
 import type { Source } from "./route";
 import type { Card } from "./types";
 
@@ -52,7 +52,7 @@ export const exportURL = (
 ): string =>
   asset(
     model.base,
-    `../${encodeURIComponent(locale)}/${outputFile(kind, card, index).split("/").map(encodeURIComponent).join("/")}${revision ? `?v=${revision}` : ""}`,
+    `../${encodeURIComponent(locale)}/${encodeAssetPath(outputFile(kind, card, index))}${revision ? `?v=${revision}` : ""}`,
   );
 
 /** A gallery's cards as viewer items, live or exported. */
@@ -65,14 +65,15 @@ export function artworkMedia(
     source = "live",
     start = 0,
     revision = 0,
-  }: { source?: Source; start?: number; revision?: string | number } = {},
+    exportRevision = 0,
+  }: { source?: Source; start?: number; revision?: string | number; exportRevision?: number } = {},
 ): MediaItem[] {
   const profile = model.profiles[kind];
   return cards.map((card, offset) => {
     const index = start + offset,
-      src = exportURL(model, locale, kind, card, index);
+      src = exportURL(model, locale, kind, card, index, exportRevision);
     return {
-      id: `${model.base}:${locale}:${kind}:${index}:${source}:${revision}`,
+      id: `${model.base}:${locale}:${kind}:${index}:${source}:${revision}:${exportRevision}`,
       type: source === "exported" ? "image" : "live",
       src,
       previewURL: previewURL(model, locale, kind, index, revision),

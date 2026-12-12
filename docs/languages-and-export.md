@@ -9,7 +9,7 @@ Layout is shared in `gallery.json`; words live in `<locale>/copy.json`, keyed by
  "tablet10/price": {"title": "See the [price drop]"}}
 ```
 
-A `kind/feature` key overrides one gallery. An empty or missing field falls back to the default language's words, with an *untranslated* warning; a missing capture falls back to the default capture, with a *borrowed capture* warning. Draft languages stay empty rather than filled with English, so they never count as translated. Sample content (names, places, example pages) stays in English.
+A `kind/feature` key overrides one gallery. An empty or missing field falls back to the default language's words, with an *untranslated* warning; a missing capture falls back to the default capture, with a *borrowed capture* warning. `check` lists missing captures by language before export. Draft languages stay empty rather than filled with English, so they never count as translated. Sample content (names, places, example pages) stays in English.
 
 ```sh
 npx screenshot-studio locales                # coverage: words, captures, layout maps
@@ -43,7 +43,9 @@ It writes `<locale>/<gallery>/NN-feature.jpg` (or each card's `file`), a contact
 | `--jobs` | How many cards render at once, each in a browser of its own (default: up to 4, one per CPU). The images and the order of the output are the same at any number |
 | `--json` | Prints every file written, each card's notes, the warnings and the per-language tally as JSON |
 
-Every export also writes `export-report.json` beside `gallery.json`: the same result, with when it finished and which options it ran with. The editor's Review reads it. An export of some languages, one gallery or one card replaces only what it rendered there (and marks the report `partial`), so the rest of the last full export stays in review. The `lastRun` field counts only the cards and locales rendered by that invocation. Structured `diagnostics` give the file and card coordinates for findings, including when `writeAssets` is disabled. A failed attempt is recorded separately when a successful report already exists. Older reports stored moved-callout counts only at the language level. Export the full language once to refresh that count precisely.
+The exporter stages the selected languages together. A rendering error or a failed `--strict` check leaves the previous images, manifests and fastlane files in place. If a write fails during publication, some files may already have changed. Fix the error and rerun the export.
+
+Every export also writes `export-report.json` beside `gallery.json`: the same result, with when it finished and which options it ran with. The editor's Review reads it. An export of some languages, one gallery or one card replaces only what it rendered there (and marks the report `partial`), so the rest of the last full export stays in review. The `lastRun` field counts only the cards and locales rendered by that invocation. Structured `diagnostics` give the file and card coordinates for findings, including when `writeAssets` is disabled. A failed attempt is recorded separately when a successful report already exists.
 
 Each locale keeps its generated image paths and content hashes in `.studio-outputs.json`. A complete export of that locale checks for retired outputs. Images created with an older studio version enter the record when you next render them.
 
@@ -90,3 +92,5 @@ Each card renders with `html[data-strip]` set to `first`, `middle`, `last` or `o
 ```
 
 `screenshotLocales` may be `"all"`; `locales` maps a studio language to fastlane's name for it.
+
+Use a single folder name for each language mapping. Each custom screenshot path must point to a subfolder of that language’s metadata folder, including when it follows a symbolic link. Keep fastlane destinations outside the source listing. The exporter replaces all images in each custom screenshot folder, so give every gallery a dedicated folder.

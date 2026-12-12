@@ -30,11 +30,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {CapturePreflightError, Emulator} from './capture/emulator';
-import {Simulator} from './capture/simulator';
-import {runTour} from './capture/tour';
+import {captureProfiles, runTour} from './capture/tour';
 import {spawn, spawnSync} from 'node:child_process';
 import {loadListing, oldNames, requireListing, STUDIO_DIR} from './project';
-import {bootSimulator, capturesOnIOS, findSimulator, simulatorsFor} from './ios';
+import {bootSimulator, capturesOnIOS, simulatorsFor} from './ios';
 import {findPlaywright} from './playwright';
 import {usage} from '../cli/commands';
 
@@ -185,9 +184,17 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
     const unknown = locales.filter(locale => !configured.includes(locale));
     if (unknown.length) throw new Error(`Not in studio.json locales: ${unknown.join(', ')}`);
     locales.sort((a, b) => Number(b === defaultLocale) - Number(a === defaultLocale));
-    const captureProfiles = Object.keys(profiles).filter(name => ios
-      ? profiles[name].platform === 'ios' && profiles[name].captureWidth : profiles[name].captureDensity);
-    if (options.profile && !profiles[options.profile]?.captureWidth) throw new Error(`No capture profile ${options.profile} in profiles.json`);
+    const retries = capture.retries ?? 2;
+    if (options.capture !== false && (!Number.isSafeInteger(retries) || retries < 0))
+      throw new Error('Set capture.retries in studio.json to a nonnegative integer, such as 2.');
+    const selected = options.capture === false ? [] : captureProfiles(profiles, ios, options.profile ? [options.profile] : undefined);
+    const runs = locales.flatMap(locale => (capture.runs || [{}]).flatMap(spec => {
+      const wanted = spec.locales || 'all';
+      if (wanted === 'default' ? locale !== defaultLocale : Array.isArray(wanted) && !wanted.includes(locale)) return [];
+      if (options.capture !== false && spec.profiles?.length) captureProfiles(profiles, ios, spec.profiles);
+      const runProfiles = selected.filter(name => !spec.profiles || spec.profiles.includes(name));
+      return runProfiles.length ? [{locale, spec, runProfiles}] : [];
+    }));
 
     // Build, export and after commands reach the studio's commands and Playwright through the environment.
     const env: NodeJS.ProcessEnv = {...process.env, ...commandEnvironment(listing), ...(ios ? {} : {CAPTURE_SERIAL: serial, ANDROID_SERIAL: serial})};
@@ -204,9 +211,9 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
     };
 
     // iOS: every simulator the selected profiles capture on.
-    const sims = ios && options.capture !== false ? simulatorsFor(profiles, captureProfiles.filter(name => !options.profile || name === options.profile), simulator) : [];
+    const sims = ios ? simulatorsFor(profiles, [...new Set(runs.flatMap(run => run.runProfiles))], simulator) : [];
     if (options.build !== false && capture.build) run(capture.build);
-    if (options.capture !== false) {
+    if (runs.length) {
       const tour = tourFile(listing);
       if (options.boot && !options.dryRun) {
         if (ios) for (const sim of sims) await bootSimulator(sim, log);
@@ -226,22 +233,17 @@ export async function recapture(options: RecaptureOptions = {}): Promise<Recaptu
         else if (options.dryRun) log(`$ install ${file}`);
         else { new Emulator(serial).install(path.resolve(repo, file), id); log(`installed ${id}`); }
       }
-      for (const locale of locales) {
-        for (const spec of capture.runs || [{}]) {
-          const wanted = spec.locales || 'all';
-          if (wanted === 'default' ? locale !== defaultLocale : Array.isArray(wanted) && !wanted.includes(locale)) continue;
-          const runProfiles = (spec.profiles || captureProfiles).filter(name => !options.profile || name === options.profile);
-          if (!runProfiles.length) continue;
-          if (options.dryRun) { log(`$ tour ${path.relative(repo, tour)} --locale ${locale} --profile ${runProfiles.join(',')}`); continue; }
-          const tourOptions = Object.fromEntries(Object.entries(spec.options || {}).map(([key, value]) => [key, typeof value === 'string' ? expand(value) : value]));
-          const attempts = (capture.retries ?? 2) + 1;
-          for (let attempt = 1; ; attempt++) {
-            try { await runTour(tour, {listing, locale, profiles: runProfiles, serial, simulator, install: apps, options: tourOptions, log}); break; }
-            catch (error) {
-              if (attempt === attempts || error instanceof CapturePreflightError) throw error;
-              log(`Capture failed (${(error as Error).message.split('\n')[0]}); ${ios ? 'reset the simulators and ' : ''}try again (${attempt + 1}/${attempts})`);
-              if (ios) for (const sim of sims) { const found = findSimulator(sim); new Simulator(found.udid, found.name).reset(); }
-            }
+      for (const {locale, runProfiles, spec} of runs) {
+        if (options.dryRun) { log(`$ tour ${path.relative(repo, tour)} --locale ${locale} --profile ${runProfiles.join(',')}`); continue; }
+        const tourOptions = Object.fromEntries(Object.entries(spec.options || {}).map(([key, value]) => [key, typeof value === 'string' ? expand(value) : value]));
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await runTour(tour, {listing, locale, profiles: runProfiles, serial, simulator, install: apps, options: tourOptions, log});
+            break;
+          } catch (error) {
+            if (attempt >= retries || error instanceof CapturePreflightError) throw error;
+            // runTour already restored each device. A reset would overwrite the user's original settings.
+            log(`Capture failed (${(error as Error).message.split('\n')[0]}). Trying again (${attempt + 2}/${retries + 1})`);
           }
         }
       }

@@ -42,6 +42,7 @@ export function GalleryToolbar({
   locale,
   label,
   height,
+  automatic,
   onHeight,
 }: {
   model: ProjectModel;
@@ -51,7 +52,8 @@ export function GalleryToolbar({
   /** A gallery's name. */
   label(kind: string): string;
   height: number;
-  onHeight(height: number): void;
+  automatic: boolean;
+  onHeight(height: number | null): void;
 }) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsId = useId();
@@ -146,7 +148,7 @@ export function GalleryToolbar({
             <TabsTrigger
               value="live"
               className="px-2.5"
-              title="Drawn now from the project's files, unsaved words included"
+              title="Preview the saved files. Save edits to refresh the artwork."
             >
               Live preview
             </TabsTrigger>
@@ -159,6 +161,7 @@ export function GalleryToolbar({
             </TabsTrigger>
           </TabsList>
         </Tabs>
+        <span aria-hidden className="mx-1 hidden h-5 w-px bg-border @min-[40rem]/gallery:block" />
         <ViewToggle
           pressed={route.store}
           onPressedChange={(store) =>
@@ -183,11 +186,19 @@ export function GalleryToolbar({
               <GalleryHorizontal />
               <span>Joined</span>
             </ViewToggle>
-            <div className="ml-auto flex items-center gap-2 pl-2 text-muted-foreground @min-[36rem]/gallery:ml-1">
+            <div role="group" aria-label="Preview zoom" className="ml-auto flex items-center gap-1 text-muted-foreground">
               <Label htmlFor="preview-height" className="sr-only">
                 Preview size
               </Label>
-              <ZoomOut className="size-3.5 @max-[48rem]/gallery:hidden" aria-hidden />
+              <Button
+                variant="ghost"
+                size="icon"
+                disabled={height <= 240}
+                aria-label="Decrease preview size"
+                onClick={() => onHeight(Math.max(240, height - 20))}
+              >
+                <ZoomOut />
+              </Button>
               <Slider
                 id="preview-height"
                 aria-label="Preview size"
@@ -202,7 +213,26 @@ export function GalleryToolbar({
                   if (value != null) onHeight(value);
                 }}
               />
-              <ZoomIn className="size-3.5 @max-[48rem]/gallery:hidden" aria-hidden />
+              <Button
+                variant="ghost"
+                size="icon"
+                disabled={height >= 760}
+                aria-label="Increase preview size"
+                onClick={() => onHeight(Math.min(760, height + 20))}
+              >
+                <ZoomIn />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-w-16 text-xs tabular-nums"
+                aria-label="Fit preview to window"
+                aria-pressed={automatic}
+                title="Fit preview to window"
+                onClick={() => onHeight(null)}
+              >
+                {automatic ? "Auto" : `${height} px`}
+              </Button>
             </div>
           </>
         )}

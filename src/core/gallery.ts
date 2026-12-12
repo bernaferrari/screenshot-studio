@@ -6,6 +6,13 @@
 // locale and are reported, so a half-translated language still renders and is easy to spot.
 import type {Callout, Card, Copy, DeviceSpec, Galleries, Profiles, UiNode, UiTree} from './types';
 
+export const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+// Listing paths are filenames, even when they contain URL delimiters.
+export function encodeAssetPath(file: string): string {
+  return file.split('/').map(encodeURIComponent).join('/');
+}
+
 /**
  * The parsed contents of a studio file, without editor metadata. Files may carry a "$schema" key (for autocomplete
  * and checks in editors); it isn't a gallery, a profile or a card's words, so every reader drops it.
@@ -52,6 +59,21 @@ export function copyKeys(galleries: Galleries, defaultCopy: Copy = {}): string[]
 
 /** Devices on a card: `devices` when several, otherwise the single `raw` capture; none for art-only cards. */
 export const devicesFor = (card: Card): DeviceSpec[] => card.devices || (card.raw ? [{raw: card.raw, ...(card.frame ? {frame: card.frame} : {})}] : []);
+
+function uniquePaths(paths: (string | undefined)[]): string[] {
+  return [...new Set(paths.filter((raw): raw is string => !!raw))];
+}
+
+/** Every source image, including callouts that use a separate capture. */
+export function requiredRaws(card: Card): string[] {
+  return uniquePaths([...devicesFor(card).map(device => device.raw), ...(card.callouts || []).map(c => c.raw)]);
+}
+
+/** Only the captures used by callouts need layout sidecars. */
+export function mappedRaws(card: Card): string[] {
+  const devices = devicesFor(card);
+  return uniquePaths((card.callouts || []).map(c => c.raw || devices[c.device ?? 0]?.raw));
+}
 
 export const outputFile = (kind: string, card: Card, i: number): string => card.file || `${kind}/${String(i + 1).padStart(2, '0')}-${card.feature}.jpg`;
 

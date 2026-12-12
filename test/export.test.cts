@@ -95,8 +95,11 @@ test('text that blends into what is behind it is a warning; the same card with r
   assert.equal(flagged.length, 1, decorated.warnings.join('\n'));
   assert.doesNotMatch(flagged[0], /Deadline|Watch|page/);
   fs.appendFileSync(path.join(listing, 'theme.css'), '\nheader,header *{background:white!important;-webkit-text-fill-color:white!important}\n');
+  const image = path.join(listing, decorated.cards[0].file);
+  const previous = fs.readFileSync(image);
   const invisible = await exportListing({listing, gallery: 'phone', card: 0, strict: true, jobs: 1, log: () => {}});
   assert.equal(invisible.ok, false);
+  assert.deepEqual(fs.readFileSync(image), previous);
   assert.ok(invisible.warnings.some(w => w.includes('contrast 1.0:1')));
 });
 
@@ -203,25 +206,31 @@ test('a word left alone on a headline\'s last line is pulled back up by a little
 
 test('a partial export replaces only what it rendered in the report', () => {
   const {mergeReport} = require('../studio/studio.cjs');
-  const card = (locale, kind, index) => ({locale, kind, index, feature: `f${index}`, file: `${locale}/${kind}/${kind}-0${index + 1}.jpg`, width: 1, height: 1, bytes: 1, notes: []});
+  const card = (locale, kind, index) => ({locale, kind, index, feature: `f${index}`, file: `${locale}/${kind}/${kind}-0${index + 1}.jpg`, width: 1, height: 1, bytes: 1, notes: [], diagnostics: [], movedCallouts: 0});
   const tally = (locale, cards) => ({locale, cards, untranslated: 0, borrowedCaptures: 0, movedCallouts: 0, fixedCallouts: 0, shrunk: 0});
   const previous = {ok: true, cards: [card('en-US', 'phone', 0), card('en-US', 'phone', 1), card('de-DE', 'phone', 0), card('de-DE', 'tablet7', 0)],
-    warnings: ['en-US/phone/phone-01.jpg: old widow', 'de-DE/phone/phone-01.jpg: stale', 'de-DE/tablet7/tablet7-01.jpg: kept', 'de-DE/phone: seam', 'de-DE/listing.json title has 40 characters', 'de-DE/phone/old.jpg is no longer in the gallery; delete it', 'global note'],
-    locales: [tally('en-US', 2), tally('de-DE', 2)]};
-  const latest = {ok: true, cards: [card('de-DE', 'phone', 0)], warnings: ['de-DE/phone/phone-01.jpg: new'], locales: [tally('de-DE', 1)]};
-
-  previous.cards[2].notes = ['untranslated: title'];
+    diagnostics: [
+      {locale: 'en-US', kind: 'phone', index: 0, code: 'widow', message: 'old widow'},
+      {locale: 'de-DE', kind: 'phone', index: 0, code: 'contrast', message: 'stale'},
+      {locale: 'de-DE', kind: 'tablet7', index: 0, code: 'contrast', message: 'kept'},
+      {locale: 'de-DE', kind: 'phone', code: 'seam', message: 'seam'},
+      {locale: 'de-DE', code: 'listing', message: 'listing'},
+      {locale: 'de-DE', code: 'obsolete', message: 'retired'},
+      {code: 'placeholder', message: 'global'},
+    ], locales: [tally('en-US', 2), tally('de-DE', 2)]};
+  const latest = {ok: true, cards: [card('de-DE', 'phone', 0)], locales: [tally('de-DE', 1)],
+    diagnostics: [{locale: 'de-DE', kind: 'phone', index: 0, code: 'widow', message: 'new'}]};
+  previous.cards[2].diagnostics = [{code: 'untranslated'}];
   previous.locales[1].untranslated = 1;
-  previous.warnings.push('de-DE/retired.jpg is no longer in the gallery; delete it');
   const one = mergeReport(previous, latest, {locales: ['de-DE'], gallery: 'phone', card: 0});
   assert.deepEqual(one.cards.map(c => c.file).sort(), ['de-DE/phone/phone-01.jpg', 'de-DE/tablet7/tablet7-01.jpg', 'en-US/phone/phone-01.jpg', 'en-US/phone/phone-02.jpg']);
-  assert.deepEqual(one.warnings, ['en-US/phone/phone-01.jpg: old widow', 'de-DE/tablet7/tablet7-01.jpg: kept', 'de-DE/phone: seam', 'de-DE/phone/old.jpg is no longer in the gallery; delete it', 'de-DE/retired.jpg is no longer in the gallery; delete it', 'de-DE/phone/phone-01.jpg: new']);
+  assert.deepEqual(one.warnings, ['old widow', 'kept', 'seam', 'retired', 'new']);
   assert.equal(one.locales.find(t => t.locale === 'de-DE').cards, 2, 'one card keeps the language\'s full tally');
 
   assert.equal(one.locales.find(t => t.locale === 'de-DE').untranslated, 0);
   const language = mergeReport(previous, latest, {locales: ['de-DE']});
   assert.deepEqual(language.cards.map(c => c.locale).sort(), ['de-DE', 'en-US', 'en-US']);
-  assert.deepEqual(language.warnings, ['en-US/phone/phone-01.jpg: old widow', 'de-DE/phone/phone-01.jpg: new']);
+  assert.deepEqual(language.warnings, ['old widow', 'new']);
   assert.deepEqual(language.locales.map(t => [t.locale, t.cards]), [['en-US', 2], ['de-DE', 1]]);
 });
 
@@ -387,4 +396,76 @@ test('invalid output formats and malformed project files produce JSON failures b
   const malformed = run();
   assert.equal(malformed.status, 1);
   assert.match(JSON.parse(malformed.stdout).error, /studio.json is not valid JSON/);
+});
+
+test('export rejects unknown languages and empty selections before rendering', async t => {
+  const {listing, write} = fixture(t);
+  write('studio.json', {locales: ['en-US', 'de-DE']});
+  write('profiles.json', {phone: {width: 200, height: 400, frame: 'none', defaultLocaleOnly: true}});
+  for (const options of [{locales: []}, {locales: ['xx-YY']}, {gallery: 'strips'}, {locales: ['de-DE'], gallery: 'phone'}]) {
+    const result = await exportListing({listing, ...options, log() {}});
+    assert.equal(result.ok, false, JSON.stringify(options));
+    assert.match(result.error, /language|No cards/);
+    assert.deepEqual(result.cards, []);
+  }
+  const cli = require('node:child_process').spawnSync(process.execPath,
+    [path.join(__dirname, '../studio/studio.cjs'), 'export', '--listing', listing, '--locale=', '--json'], {encoding: 'utf8'});
+  assert.equal(cli.status, 1);
+  assert.match(JSON.parse(cli.stdout).error, /language/);
+});
+
+test('a report write failure leaves published images and pruning in place', async t => {
+  const {root, listing, write} = fixture(t);
+  const kind = 'phone&#1';
+  write('studio.json', {locales: ['en-US', 'de-DE'], fastlane: {screenshots: {[kind]: 'images/phoneScreenshots'}}});
+  write('profiles.json', {[kind]: {width: 200, height: 400, frame: 'none'}});
+  write('gallery.json', {[kind]: [{feature: 'one', file: 'one.png'}]});
+  fs.mkdirSync(path.join(listing, 'de-DE'));
+  write('de-DE/copy.json', {});
+  const lane = path.join(root, 'fastlane/metadata/android/en-US/images/phoneScreenshots');
+  fs.mkdirSync(lane, {recursive: true});
+  const files = ['one.png', 'retired.png', 'assets.json'].map(file => path.join(listing, 'en-US', file));
+  files.push(path.join(lane, '1.png'), path.join(lane, '2.png'));
+  for (const file of files) fs.writeFileSync(file, 'original');
+  const digest = require('node:crypto').createHash('sha256').update('original').digest('hex');
+  write('en-US/.studio-outputs.json', {'retired.png': digest});
+  // An unwritable report destination fails after the last image has been published.
+  fs.mkdirSync(path.join(listing, 'export-report.json'));
+  const failed = await exportListing({listing, fastlane: true, prune: true, jobs: 1, log() {}});
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /Could not update export-report/);
+  assert.equal(failed.cards.length, 2);
+  for (const locale of ['en-US', 'de-DE']) {
+    const file = path.join(listing, locale, 'one.png');
+    assert.equal(fs.readFileSync(file).subarray(0, 4).toString('hex'), '89504e47');
+    const record = JSON.parse(fs.readFileSync(path.join(listing, locale, '.studio-outputs.json')));
+    assert.deepEqual(Object.keys(record), ['one.png']);
+  }
+  assert.equal(fs.existsSync(path.join(listing, 'en-US/retired.png')), false);
+  assert.deepEqual(fs.readdirSync(lane), ['1.png']);
+  assert.equal(fs.readdirSync(root, {recursive: true}).some(file => file.includes('.studio-export-')), false);
+});
+
+test('fastlane rejects screenshot paths outside their language folder before rendering', async t => {
+  const {listing, root, write} = fixture(t);
+  const raw = path.join(listing, 'en-US/raw');
+  fs.mkdirSync(raw);
+  fs.writeFileSync(path.join(raw, 'capture.png'), 'original');
+  const metadata = path.join(root, 'fastlane/metadata/android/en-US');
+  fs.mkdirSync(metadata, {recursive: true});
+  fs.symlinkSync(raw, path.join(metadata, 'alias'));
+  for (const fastlane of [
+    {dir: 'store-listing'},
+    {locales: {'en-US': '../outside'}},
+    {screenshots: {phone: '../outside'}},
+    {screenshots: {phone: 'alias'}},
+    {screenshots: {phone: '.'}},
+  ]) {
+    write('studio.json', {locales: ['en-US'], fastlane});
+    const result = await exportListing({listing, fastlane: true, log() {}});
+    assert.equal(result.ok, false, JSON.stringify(fastlane));
+    assert.match(result.error, /fastlane/);
+    assert.deepEqual(result.cards, []);
+  }
+  assert.equal(fs.readFileSync(path.join(raw, 'capture.png'), 'utf8'), 'original');
 });

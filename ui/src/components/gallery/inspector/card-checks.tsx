@@ -28,13 +28,18 @@ export function CardChecks({
   );
   return (
     <Section title="To fix">
-      {state?.status === "loading" || !state ? (
+      {state?.status === "missing" ? (
+        <p className="text-sm text-muted-foreground">
+          This image is missing. Run <code>npx screenshot-studio export</code> to create it.
+        </p>
+      ) : state?.status === "loading" ? (
         <p className="text-xs text-muted-foreground">
           Rendering the live preview…
         </p>
-      ) : state.status === "failed" ? (
+      ) : state?.status === "failed" ? (
         <p className="text-sm text-destructive">
-          The live preview didn't finish rendering. Check theme.ts for errors.
+          {state.stale && "The last working preview is still visible. "}
+          The live preview failed. Check the theme and capture files, then save to retry.
         </p>
       ) : null}
       {notes.length > 0 && (

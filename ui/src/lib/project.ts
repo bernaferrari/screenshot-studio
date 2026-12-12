@@ -24,6 +24,7 @@ export {
   cardsFor,
   copyKeys,
   devicesFor,
+  encodeAssetPath,
   followCallout,
   nodesFile,
   outputFile,

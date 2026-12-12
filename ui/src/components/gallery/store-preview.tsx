@@ -15,7 +15,8 @@ import type { Source } from "@/lib/route";
 import type { Listing } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { listingText, storeFor } from "../../../../src/core/stores";
-import { CardFrame } from "./card-frame";
+import { CardFrame, type FrameState } from "./card-frame";
+import { frameKey } from "./gallery-strip";
 
 /**
  * Store carousels show screenshots at roughly this height (dp/pt) on a phone, and a little taller on tablets.
@@ -37,6 +38,7 @@ interface StorePreviewProps {
   storeTextRevision: number;
   selected: number | null;
   onSelect(index: number): void;
+  onState(key: string, state: FrameState): void;
   onKind(kind: string): void;
 }
 
@@ -52,6 +54,7 @@ export function StorePreview({
   storeTextRevision,
   selected,
   onSelect,
+  onState,
   onKind,
 }: StorePreviewProps) {
   const profile = model.profiles[kind],
@@ -172,7 +175,7 @@ export function StorePreview({
         <div className="store-carousel flex gap-2 overflow-x-auto overscroll-x-contain px-6 pb-6 [scrollbar-width:none]">
           {cards.map((card, index) => (
             <button
-              key={index}
+              key={frameKey(locale, kind, index, source)}
               type="button"
               onClick={() => onSelect(index)}
               aria-label={`Inspect ${pretty(card.feature)}`}
@@ -194,6 +197,7 @@ export function StorePreview({
                   revision,
                   exportRevision,
                 }}
+                onState={(next) => onState(frameKey(locale, kind, index, source), next)}
                 height={size.height}
                 rounded
               />

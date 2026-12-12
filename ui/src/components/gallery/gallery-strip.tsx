@@ -79,7 +79,7 @@ export function GalleryStrip(props: StripProps) {
       observer = new ResizeObserver(update);
     if (node) observer.observe(node);
     return () => observer.disconnect();
-  }, [height, update]);
+  }, [height, joined, update]);
   // Keep the inspected card in view.
   useEffect(() => {
     if (selected === null) return;
@@ -96,7 +96,7 @@ export function GalleryStrip(props: StripProps) {
         left: box.right - bounds.right + 20,
         behavior: smooth(),
       });
-  }, [selected]);
+  }, [selected, height, joined]);
   const move = (direction: number) => {
     const node = viewport();
     node?.scrollBy({
@@ -172,7 +172,8 @@ function StripArrow({
     <button
       type="button"
       aria-label={label}
-      tabIndex={-1}
+      disabled={hidden}
+      aria-hidden={hidden}
       onClick={onClick}
       className={cn(
         "absolute top-[calc(50%-1.5rem)] z-20 grid size-9 -translate-y-1/2 place-items-center rounded-full border bg-background/90 text-foreground shadow-md backdrop-blur transition-[opacity,scale] duration-150 ease-out outline-none hover:bg-background active:scale-95 focus-visible:ring-[3px] focus-visible:ring-ring/50",
@@ -214,7 +215,7 @@ const PreviewCard = memo(function PreviewCard({
   const view = (event: React.MouseEvent) =>
     openViewer(
       {
-        items: artworkMedia(model, locale, kind, cards, { source, revision }),
+        items: artworkMedia(model, locale, kind, cards, { source, revision, exportRevision }),
         index,
         title: `${model.config.app || "Screenshots"} · ${model.profiles[kind].label || pretty(kind)}`,
       },
@@ -251,7 +252,7 @@ const PreviewCard = memo(function PreviewCard({
         <Status tone="warning">Not exported</Status>
       ) : null
     ) : state?.status === "failed" ? (
-      <Status tone="danger">Preview unavailable</Status>
+      <Status tone="danger">Render failed</Status>
     ) : !report ? (
       <span className="sr-only">Rendering…</span>
     ) : (

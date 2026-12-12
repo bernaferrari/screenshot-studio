@@ -270,8 +270,7 @@ sheet) is in the simulator's language. The clock shows 9:41 or 09:41 depending o
 
 With `"platform": "ios"`, `recapture` builds, installs the `.app` on every simulator the capture profiles use, runs the
 tour per language, and exports. `--boot` boots those simulators first and leaves them running; `--simulator NAME` (or
-`capture.simulator`) is the simulator for profiles that name none. A failed run resets the simulators (`npx
-screenshot-studio reset --simulator NAME` does the same by hand) and tries again. `npx screenshot-studio screen
+`capture.simulator`) is the simulator for profiles that name none. After a failed run, the tour restores each simulator’s settings before retrying. Use `npx screenshot-studio reset --simulator NAME` to clear settings after an interruption. `npx screenshot-studio screen
 --simulator NAME` shows a booted simulator's screen and labels, as for the emulator.
 
-The exporter's store text checks and `export --fastlane` are still written for Google Play.
+For App Store text and screenshot destinations, see [Languages and export](languages-and-export.md#fastlane-and-f-droid).

@@ -1,7 +1,7 @@
 // The renderer's rules, without a page: how headline markup reads, how big a frame's bezel is, where a callout
 // sits, how far a device may leave the card, and when a last line is too short. The renderer applies them to the
 // DOM; tests call them directly.
-import type {BoundsRule, Box, Card, FrameKind, FrameRatio, FramesConfig, StudioConfig} from './types';
+import type {BoundsRule, Box, Card, FrameKind, FrameRatio, FramesConfig, Profiles, StudioConfig} from './types';
 
 /** A run of headline text: plain, *highlighted* (em), ~struck out~ (del) or [inserted] (ins). */
 export interface Run {text: string; tag?: 'em' | 'del' | 'ins'}
@@ -10,19 +10,19 @@ const TAGS: Record<string, Run['tag']> = {'*': 'em', '~': 'del', '[': 'ins'};
 
 /** Headline markup shared by every app: *highlight*, ~struck out~, [inserted], and \n for a new line. */
 export function parseHeadline(title: string): Run[][] {
-  return title.split('\n').map(line => line.split(/(\*[^*]+\*|~[^~]+~|\[[^\]]+\])/).filter(Boolean).map(part => {
-    const tag = TAGS[part[0]];
+  return title.split('\n').map(line => line.split(/(\*[^*]+\*|~[^~]+~|\[[^\]]+\])/).map((part, index) => {
+    const tag = index % 2 ? TAGS[part[0]] : undefined;
     return tag && part.length > 2 ? {text: part.slice(1, -1), tag} : {text: part};
-  }));
+  }).filter(run => run.text));
 }
 
 /** Text with only *highlight* markup: device labels and README taglines. */
 export function parseHighlight(text: string): Run[] {
-  return text.split(/(\*[^*]+\*)/).filter(Boolean).map(part => part.startsWith('*') && part.length > 2 ? {text: part.slice(1, -1), tag: 'em' as const} : {text: part});
+  return text.split(/(\*[^*]+\*)/).map((part, index) => index % 2 ? {text: part.slice(1, -1), tag: 'em' as const} : {text: part}).filter(run => run.text);
 }
 
 /** The headline as plain words, for alt text. */
-export const plainHeadline = (title: string) => title.replace(/[*~[\]]/g, '').replaceAll('\n', ' ');
+export const plainHeadline = (title: string) => parseHeadline(title).map(line => line.map(run => run.text).join('')).join(' ');
 
 /**
  * Frames scale with their width: bezel and corner radius as fractions of the frame width, per frame and for
@@ -101,6 +101,16 @@ export const isWidow = (lineWidths: number[]) => lineWidths.length > 1 && lineWi
 export function hasDeviceRatio(width: number, height: number, ratios: number[], expected?: number | null): boolean {
   const ratio = width / height;
   return expected ? Math.abs(ratio - expected) <= .001 : ratios.some(r => Math.abs(ratio - r) < .001);
+}
+
+export function captureProblem(width: number, height: number, profiles: Profiles, profile?: string): string | null {
+  const own = profile ? profiles[profile] : undefined;
+  if (profile && (!own?.captureWidth || !own.captureHeight)) return `profile "${profile}" has no configured capture size`;
+  const expected = own?.captureWidth && own.captureHeight ? own.captureWidth / own.captureHeight : null;
+  const ratios = Object.values(profiles).flatMap(p => p.captureWidth && p.captureHeight
+    ? [p.captureWidth / p.captureHeight, p.captureHeight / p.captureWidth] : []);
+  if (hasDeviceRatio(width, height, ratios, expected)) return null;
+  return `${width}×${height} does not match ${profile ? 'profile "' + profile + '"' : 'any capture size in profiles.json'}`;
 }
 
 /**

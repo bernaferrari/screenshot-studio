@@ -12,7 +12,8 @@ import {checkListing, formatIssues} from './check';
 import {exportListing} from './export';
 import {findListing, loadListing, readCopy} from './project';
 import {launchBrowser} from './playwright';
-import {cardsFor, devicesFor, outputFile} from '../core/gallery';
+import {cardsFor, requiredRaws, outputFile, withCopy} from '../core/gallery';
+import {inside} from './workspace/store';
 import {usage} from '../cli/commands';
 
 const PROTOCOL = '2025-06-18';
@@ -49,8 +50,8 @@ export function createTools(defaultListing?: string): Tool[] {
           galleries: Object.fromEntries(Object.keys(galleries).map(kind => [kind, {
             size: `${profiles[kind].width}×${profiles[kind].height}`, frame: profiles[kind].frame, defaultLocaleOnly: !!profiles[kind].defaultLocaleOnly,
             cards: cardsFor(galleries, kind).map((card, index) => ({
-              index, feature: card.feature, layout: card.layout, captures: devicesFor(card).map(d => d.raw),
-              title: (copy[`${kind}/${card.feature}`] || copy[card.feature])?.title, output: `${defaultLocale}/${outputFile(kind, card, index)}`,
+              index, feature: card.feature, layout: card.layout, captures: requiredRaws(card),
+              title: withCopy(card, kind, copy, copy).card.title, output: `${defaultLocale}/${outputFile(kind, card, index)}`,
             })),
           }])),
         })];
@@ -108,6 +109,8 @@ export function createTools(defaultListing?: string): Tool[] {
         const file = path.resolve(listing, String(args.file));
         if (!file.startsWith(listing + path.sep)) throw new Error('The file must be inside the store-listing folder.');
         if (!fs.existsSync(file)) throw new Error(`${args.file} doesn't exist. Export first, or check the path with describe_listing.`);
+        if (!inside(fs.realpathSync(listing), fs.realpathSync(file)) || !fs.statSync(file).isFile())
+          throw new Error('Choose an image file inside the store-listing folder.');
         return [await image(file, 1600)];
       },
     },
@@ -150,9 +153,12 @@ let browser: Promise<import('playwright').Browser> | null = null;
 /** An image as MCP content: large ones are scaled to fit maxSide and sent as JPEG, so they stay within an agent's limits. */
 async function image(source: string | Buffer, maxSide: number): Promise<Content> {
   const data = typeof source === 'string' ? fs.readFileSync(source) : source;
-  const png = typeof source === 'string' ? /\.png$/i.test(source) : data[0] === 0x89;
-  if (data.length <= 600_000) return {type: 'image', data: data.toString('base64'), mimeType: png ? 'image/png' : 'image/jpeg'};
-  browser ||= launchBrowser(() => {});
+  const mimeType = data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png'
+    : data[0] === 0xff && data[1] === 0xd8 ? 'image/jpeg'
+    : data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : null;
+  if (!mimeType) throw new Error('Choose a PNG, JPEG or WebP image.');
+  if (data.length <= 600_000) return {type: 'image', data: data.toString('base64'), mimeType};
+  browser ||= launchBrowser(() => {}).catch(error => { browser = null; throw error; });
   const page = await (await browser).newPage();
   try {
     const jpeg = await page.evaluate(async ({src, maxSide}) => {
@@ -163,7 +169,7 @@ async function image(source: string | Buffer, maxSide: number): Promise<Content>
       const canvas = Object.assign(document.createElement('canvas'), {width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale)});
       canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL('image/jpeg', .85).split(',')[1];
-    }, {src: `data:image/${png ? 'png' : 'jpeg'};base64,${data.toString('base64')}`, maxSide});
+    }, {src: `data:${mimeType};base64,${data.toString('base64')}`, maxSide});
     return {type: 'image', data: jpeg, mimeType: 'image/jpeg'};
   } finally { await page.close(); }
 }
@@ -184,6 +190,10 @@ export async function run(argv: string[]): Promise<number> {
     if (!line.trim()) continue;
     let request: Request;
     try { request = JSON.parse(line); } catch { send({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'Parse error'}}); continue; }
+    if (!request || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
+      send({jsonrpc: '2.0', id: null, error: {code: -32600, message: 'Invalid request'}});
+      continue;
+    }
     const reply = (result: unknown) => request.id !== undefined && send({jsonrpc: '2.0', id: request.id, result});
     const fail = (code: number, message: string) => request.id !== undefined && send({jsonrpc: '2.0', id: request.id, error: {code, message}});
     switch (request.method) {

@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import {LOCALE as LOCALE_DIR} from '../core/gallery';
 import {imageSize} from './check';
 import {readJson, writeJson} from './project';
 import {installSkill, SKILL_FILE} from './skill';
@@ -61,7 +62,6 @@ const featureGraphic = {
 };
 
 const isImage = (file: string) => /\.(png|jpe?g|webp)$/i.test(file);
-const LOCALE_DIR = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const imagesIn = (folder: string) => fs.existsSync(folder) && fs.statSync(folder).isDirectory()
   ? fs.readdirSync(folder).filter(isImage).sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'})).map(file => path.join(folder, file)) : [];
 
@@ -126,21 +126,19 @@ function galleryFor(width: number, height: number): {kind: string; profile: Prof
   return null;
 }
 
-/** Galleries, profiles and words from a folder of images, copied into <locale>/raw/<gallery>/. */
-/**
- * The images to import, in card order: a folder's images sorted naturally (so 2-x comes before 10-x; number the files
- * to set the order), or a comma-separated list of files in the order given.
- */
-function screenshotFiles(source: string): {folder: string; images: string[]} {
-  if (source.includes(',') || (fs.existsSync(source) && fs.statSync(source).isFile())) {
-    const files = source.split(',').map(file => path.resolve(file.trim()));
-    for (const file of files) if (!fs.existsSync(file) || !isImage(file)) throw new Error(`${file} isn't a PNG, JPEG or WebP image`);
-    return {folder: '', images: files};
+/** Treat a real path literally. Only split an explicit list supplied on the command line. */
+function screenshotFiles(source: string): string[] {
+  if (fs.existsSync(source) && fs.statSync(source).isDirectory()) {
+    const images = imagesIn(source);
+    if (!images.length) throw new Error(`No PNG, JPEG or WebP images in ${source}`);
+    return images;
   }
-  const folder = path.resolve(source);
-  const images = fs.readdirSync(folder).filter(isImage).sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
-  if (!images.length) throw new Error(`No PNG, JPEG or WebP images in ${folder}`);
-  return {folder, images};
+  const files = fs.existsSync(source) ? [source] : source.split(',').map(file => file.trim());
+  for (const file of files) {
+    if (!isImage(file) || !fs.statSync(file, {throwIfNoEntry: false})?.isFile())
+      throw new Error(`Cannot import "${file}". Choose an existing screenshot folder or PNG, JPEG or WebP files.`);
+  }
+  return files.map(file => path.resolve(file));
 }
 
 function copyCapture(source: string, destination: string): boolean {
@@ -157,12 +155,11 @@ function copyCapture(source: string, destination: string): boolean {
 type CaptureSource = {file: string; raw: string};
 type GallerySources = Record<string, CaptureSource[]>;
 
-function importScreenshots(source: string, listing: string, locale: string, log: (line: string) => void, ios = false) {
-  const {folder, images} = screenshotFiles(source);
+function importScreenshots(images: string[], listing: string, locale: string, log: (line: string) => void, ios = false) {
   const profiles: Profiles = {}, galleries: Galleries = {}, copy: Copy = {};
   const sources: GallerySources = {};
-  for (const image of images) {
-    const source = path.join(folder, image), file = path.basename(image);
+  for (const source of images) {
+    const file = path.basename(source);
     const size = imageSize(source);
     const target = size && (ios ? iosGalleryFor : galleryFor)(size.width, size.height);
     if (!size || !target) { log(`skipped   ${file} (not a phone or tablet shape)`); continue; }
@@ -182,7 +179,7 @@ function importScreenshots(source: string, listing: string, locale: string, log:
     (sources[kind] ||= []).push({file, raw});
     copy[feature] ||= {title: `Your headline\nabout *${words(file)}*`, body: 'One short line on why it matters.'};
   }
-  if (!Object.keys(galleries).length) throw new Error(`None of the images in ${folder || 'the list'} has a phone or tablet shape`);
+  if (!Object.keys(galleries).length) throw new Error(`No images have a phone or tablet shape. Choose a folder with portrait or landscape screenshots.`);
   // Google Play: the 1024 × 500 feature graphic every listing needs, from the app's name and first phone screen.
   if (!ios && galleries.phone) Object.assign(profiles, featureGraphic.profiles), Object.assign(galleries, featureGraphic.gallery((galleries.phone as Card[])[0].raw!)), Object.assign(copy, featureGraphic.copy);
   // App Store: the 6.3″ iPhone gallery (required) shows the same captures as 6.9″, at its own size.
@@ -193,6 +190,39 @@ function importScreenshots(source: string, listing: string, locale: string, log:
       galleries: after<Galleries[string]>(galleries, {inherits: 'iphone', cards: (galleries.iphone as Card[]).map(() => ({}))}), copy, sources};
   }
   return {profiles, galleries, copy, sources};
+}
+
+/** A leading card number is stable across translations, e.g. 03-channels and 3-kanäle. */
+function cardNumber(file: string): string | undefined {
+  return /^0*(\d+)(?=[ ._-])/.exec(path.basename(file))?.[1];
+}
+
+/** Reserve unique filenames first, then unique card numbers. Only complete, unambiguous sets can use order. */
+function matchCaptures(files: string[], reference: CaptureSource[]): Map<string, CaptureSource> {
+  const matches = new Map<string, CaptureSource>();
+  const remaining = new Set(reference);
+  let ordered = files.length === reference.length;
+  const numbered = reference.some(entry => cardNumber(entry.file));
+  for (const key of [(file: string) => path.basename(file), cardNumber]) {
+    for (const source of files) {
+      if (matches.has(source)) continue;
+      const id = key(source);
+      if (!id) continue;
+      const candidates = reference.filter(entry => key(entry.file) === id);
+      if (!candidates.length && (key !== cardNumber || !numbered)) continue;
+      if (candidates.length !== 1 || !remaining.has(candidates[0]) || files.filter(file => key(file) === id).length !== 1) {
+        ordered = false;
+        continue;
+      }
+      matches.set(source, candidates[0]);
+      remaining.delete(candidates[0]);
+    }
+  }
+  if (ordered) {
+    const unmatched = files.filter(file => !matches.has(file));
+    [...remaining].forEach((entry, index) => matches.set(unmatched[index], entry));
+  }
+  return matches;
 }
 
 /** Match original filenames within each gallery. Complete sets can also use translated names in card order. */
@@ -210,20 +240,9 @@ function importLocale(images: string[], listing: string, locale: string, importe
     byKind.set(kind, group);
   }
   for (const [kind, files] of byKind) {
-    const reference = imported.sources[kind];
-    const remaining = new Set(reference);
-    const matches = new Map<string, CaptureSource>();
+    const matches = matchCaptures(files, imported.sources[kind]);
     for (const source of files) {
-      const name = path.basename(source);
-      const named = reference.filter(entry => entry.file === name);
-      if (named.length === 1 && files.filter(file => path.basename(file) === name).length === 1) {
-        matches.set(source, named[0]);
-        remaining.delete(named[0]);
-      }
-    }
-    const ordered = remaining.values();
-    for (const source of files) {
-      const match = matches.get(source) ?? (files.length === reference.length ? ordered.next().value : undefined);
+      const match = matches.get(source);
       if (!match) {
         log(`skipped   ${locale}/${path.basename(source)} (incomplete or ambiguous ${kind} set; use the reference filename to match a card)`);
         continue;
@@ -243,8 +262,11 @@ export function init(options: InitOptions = {}): InitResult {
   const app = path.resolve(options.app || '.');
   const listing = path.join(app, 'store-listing');
   const preferredLocale = options.locales?.[0];
-  const found = options.screenshots && !options.screenshots.includes(',') ? screenshotSets(path.resolve(options.screenshots), preferredLocale)
-    : !options.screenshots && !options.package ? existingScreenshots(app, options.platform === 'ios', preferredLocale) : null;
+  for (const locale of options.locales || []) {
+    if (!LOCALE_DIR.test(locale)) throw new Error(`"${locale}" is not a locale code. Use one like de-DE or pt-BR.`);
+  }
+  const found = options.screenshots ? screenshotSets(path.resolve(options.screenshots), preferredLocale)
+    : !options.package ? existingScreenshots(app, options.platform === 'ios', preferredLocale) : null;
   if (found) log(`found     screenshots in ${Object.entries(found.byLocale).map(([locale, images]) => `${locale} (${images.length})`).join(', ')} in ${path.relative(app, found.folder) || '.'}`);
   const name = options.name || found?.title || path.basename(app);
   const pkg = options.package || '';
@@ -272,11 +294,10 @@ export function init(options: InitOptions = {}): InitResult {
   const source = (relative: string) => ios && fs.existsSync(path.join(IOS_TEMPLATES, relative)) ? path.join(IOS_TEMPLATES, relative) : path.join(TEMPLATES, relative);
   const template = (relative: string, target = relative) => write(target, fill(fs.readFileSync(source(relative), 'utf8')));
 
-  fs.mkdirSync(listing, {recursive: true});
   const config: StudioConfig & {$schema: string} = {$schema: 'https://unpkg.com/screenshot-studio/studio/schemas/studio.schema.json', ...readJson<StudioConfig>(path.join(TEMPLATES, 'studio.json')), app: name, locales, defaultLocale: reference};
   if (ios) config.capture = {platform: 'ios'};
   if (pkg) config.package = pkg; else delete config.package;
-  const screenshots = found ? found.byLocale[reference].join(',') : options.screenshots;
+  const screenshots = found?.byLocale[reference] ?? (options.screenshots ? screenshotFiles(options.screenshots) : undefined);
   if (screenshots) {
     const imported = importScreenshots(screenshots, listing, reference, log, ios);
     // Captured galleries keep the simulator a recapture would use.

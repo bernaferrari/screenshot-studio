@@ -13,7 +13,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import {inside, createWorkspaceStore} from './workspace/store';
 import {findListing, readJson, STUDIO_DIR, themeScript} from './project';
 import {stripTypes} from './typescript';
-import {withoutMeta} from '../core/gallery';
+import {LOCALE, withoutMeta} from '../core/gallery';
 import {compileTheme} from './tailwind';
 import {validate, type Schema} from '../core/validate';
 import type {WorkspaceStore} from './workspace/store';
@@ -37,7 +37,7 @@ const types: Record<string, string> = {'.html': 'text/html', '.js': 'text/javasc
 function writable(file: string, listingRoot: string): boolean {
   const relative = path.relative(listingRoot, file).split(path.sep);
   return (relative.length === 1 && relative[0] === 'gallery.json') ||
-    (relative.length === 2 && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(relative[0]) && relative[1] === 'copy.json');
+    (relative.length === 2 && LOCALE.test(relative[0]) && relative[1] === 'copy.json');
 }
 export function serve(root: string, port = 0, {editable = false, workspace = null, activeProjectId = null, selectFolder, listingRoot}: ServeOptions = {}): Promise<http.Server> {
   root = path.resolve(root);

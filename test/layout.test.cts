@@ -71,3 +71,10 @@ test('a card\'s words fill layer text by name; unknown names come back to report
   assert.deepEqual(layout.fillWords('*{kicker}* {number}/{cards}', words), {text: '*New* 02/06', unknown: []});
   assert.deepEqual(layout.fillWords('{nope} and {}', words), {text: ' and {}', unknown: ['nope']});
 });
+
+test('unpaired headline and label markers stay literal', () => {
+  for (const text of ['*required', '[beta', '~10 minutes', '**free']) {
+    assert.deepEqual(layout.parseHeadline(text), [[{text}]]);
+    assert.deepEqual(layout.parseHighlight(text), [{text}]);
+  }
+});

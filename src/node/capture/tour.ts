@@ -37,6 +37,20 @@ export async function loadTour(file: string): Promise<Tour> {
   return tour;
 }
 
+/** Validate explicit selections before a build, install or simulator boot. */
+export function captureProfiles(profiles: Profiles, ios: boolean, requested?: string[]): string[] {
+  const available = Object.keys(profiles).filter(name => {
+    const p = profiles[name];
+    return p.captureWidth && p.captureHeight && (ios ? p.platform === 'ios' : p.captureDensity && p.platform !== 'ios');
+  });
+  const missing = requested?.filter(name => !available.includes(name)) || [];
+  if (!available.length || missing.length) {
+    const fields = ios ? 'captureWidth, captureHeight and platform "ios"' : 'captureWidth, captureHeight and captureDensity';
+    throw new CapturePreflightError(`No capture profile for ${missing.join(', ') || (ios ? 'iOS' : 'Android')}. Set ${fields} in profiles.json.`);
+  }
+  return requested?.length ? available.filter(name => requested.includes(name)) : available;
+}
+
 /** Run a tour for one language; returns the captures written, relative to the listing. */
 export async function runTour(file: string, options: TourOptions): Promise<string[]> {
   const log = options.log || ((line: string) => console.log(line));
@@ -45,11 +59,7 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
   const profiles = readJson<Profiles>(path.join(options.listing, 'profiles.json'));
   const defaultLocale = config.defaultLocale || 'en-US';
   const ios = capturesOnIOS(config, profiles);
-  // Android profiles have a capture size and density; iOS ones a capture size and the simulator that has it.
-  const sizes = Object.entries(profiles).filter(([name, p]) => p.captureWidth && p.captureHeight && (ios ? p.platform === 'ios' : p.captureDensity && p.platform !== 'ios')
-    && (!options.profiles?.length || options.profiles.includes(name)));
-  if (!sizes.length) throw new Error(`No profile to capture${options.profiles?.length ? ` among ${options.profiles.join(', ')}` : ''}: give one captureWidth and captureHeight, `
-    + (ios ? 'with "platform": "ios" and its "simulator",' : 'and captureDensity,') + ' in profiles.json.');
+  const sizes = captureProfiles(profiles, ios, options.profiles);
 
   let emu: Emulator | null = null;
   const sims = new Map<string, Simulator>();
@@ -298,7 +308,8 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
     }
     started = true;
     await step(tour.setup);
-    for (const [name, p] of sizes) {
+    for (const name of sizes) {
+      const p = profiles[name];
       profile = d.profile = name;
       d.width = p.captureWidth!; d.height = p.captureHeight!;
       if (emu) {
@@ -337,7 +348,11 @@ export async function runTour(file: string, options: TourOptions): Promise<strin
     const failures = [...(emu ? emu.restore({pkg: started || installed ? tour.app : undefined, uninstall: tour.uninstall}) : []),
       ...[...sims.values()].flatMap(device => device.restore({bundle: tour.app, uninstall: tour.uninstall}))];
     for (const failure of failures) log(`cleanup: ${failure}`);
-    if (started && taps?.recording) { fs.mkdirSync(path.dirname(mapFile), {recursive: true}); fs.writeFileSync(mapFile, taps.json()); }
+  }
+  // A failed tour may have recorded only the first few taps. Keep the last complete map for replay.
+  if (taps?.recording) {
+    fs.mkdirSync(path.dirname(mapFile), {recursive: true});
+    fs.writeFileSync(mapFile, taps.json());
   }
   return written;
 }

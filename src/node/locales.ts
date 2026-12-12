@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {cardsFor, devicesFor, nodesFile, requiredCopyFields} from '../core/gallery';
+import {LOCALE, cardsFor, requiredRaws, mappedRaws, nodesFile, requiredCopyFields} from '../core/gallery';
 import {loadListing, readCopy, writeJson, type ListingFiles, requireListing} from './project';
 import {usage} from '../cli/commands';
 
@@ -47,24 +47,13 @@ export interface AddedLocale {
   alreadyListed: boolean;
 }
 
-const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const resolveListing = (listing?: string): string => requireListing(listing);
 
-/** Every capture a locale's cards draw (device screens and callout crops); galleries marked defaultLocaleOnly count only for the default. */
-function capturesFor({galleries, profiles, defaultLocale}: ListingFiles, locale: string): Set<string> {
-  return new Set(Object.keys(galleries)
+function capturesFor({galleries, profiles, defaultLocale}: ListingFiles, locale: string, sources = requiredRaws): string[] {
+  return [...new Set(Object.keys(galleries)
     .filter(kind => locale === defaultLocale || !profiles[kind]?.defaultLocaleOnly)
-    .flatMap(kind => cardsFor(galleries, kind).flatMap(card => [
-      ...devicesFor(card).map(device => device.raw),
-      ...(card.callouts || []).map(callout => callout.raw).filter((raw): raw is string => Boolean(raw)),
-    ])));
+    .flatMap(kind => cardsFor(galleries, kind).flatMap(sources)))];
 }
-
-/** The captures this locale's callouts lift their regions from. */
-const mapped = ({galleries, profiles, defaultLocale}: ListingFiles, locale: string): string[] => [...new Set(Object.keys(galleries)
-  .filter(kind => locale === defaultLocale || !profiles[kind]?.defaultLocaleOnly)
-  .flatMap(kind => cardsFor(galleries, kind).flatMap(card => (card.callouts || []).map(c => c.raw || devicesFor(card)[c.device || 0]?.raw).filter((raw): raw is string => !!raw))))];
-
 
 /** How far each locale is: words translated, captures present and layout sidecars beside them. */
 export function localeCoverage(listing?: string): CoverageReport {
@@ -73,7 +62,8 @@ export function localeCoverage(listing?: string): CoverageReport {
   const defaultCopy = readCopy(files.listing, defaultLocale);
   const fields = requiredCopyFields(files.galleries, files.profiles, defaultCopy, defaultLocale, defaultLocale).length;
   const rows = locales.map((locale): LocaleCoverage => {
-    const raws = [...capturesFor(files, locale)];
+    const raws = capturesFor(files, locale);
+    const mapped = capturesFor(files, locale, mappedRaws);
     const copy = readCopy(files.listing, locale);
     const required = requiredCopyFields(files.galleries, files.profiles, defaultCopy, locale, defaultLocale);
     const done = required.filter(({key, field}) => copy[key]?.[field]?.trim()).length;
@@ -84,10 +74,10 @@ export function localeCoverage(listing?: string): CoverageReport {
       words: {done, total: required.length},
       captures: {done: raws.filter(raw => exists(raw)).length, total: raws.length},
       // Layout maps matter only for the captures callouts lift from, to follow their element into this language.
-      sidecars: {done: mapped(files, locale).filter(raw => exists(nodesFile(raw))).length, total: mapped(files, locale).length},
+      sidecars: {done: mapped.filter(raw => exists(nodesFile(raw))).length, total: mapped.length},
     };
   });
-  return {defaultLocale, captures: capturesFor(files, defaultLocale).size, fields, rows};
+  return {defaultLocale, captures: capturesFor(files, defaultLocale).length, fields, rows};
 }
 
 /** The coverage table `locales` prints. */

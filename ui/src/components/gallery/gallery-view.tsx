@@ -63,7 +63,7 @@ export function GalleryView({
     card = route.card !== null && route.card < cards.length ? route.card : null,
     gallery = useRef<HTMLDivElement>(null),
     [fitHeight, setFitHeight] = useState(440),
-    [height, setHeight] = useStoredNumber(
+    [height, setHeight, automatic] = useStoredNumber(
       "studio-preview-height",
       fitHeight,
       240,
@@ -156,7 +156,7 @@ export function GalleryView({
         kind={kind}
         index={card}
         locale={locale}
-        state={states.get(frameKey(locale, kind, card, "live"))}
+        state={states.get(frameKey(locale, kind, card, route.source))}
         issues={cardIssues(issues, kind, card, locale)}
         onClose={close}
         onMove={move}
@@ -167,6 +167,7 @@ export function GalleryView({
               items: artworkMedia(model, locale, kind, cards, {
                 source: route.source,
                 revision: session.revision(locale),
+                exportRevision: session.exportRevision(locale),
               }),
               index: card,
               title: `${model.config.app || "Screenshots"} · ${label(kind)}`,
@@ -186,6 +187,7 @@ export function GalleryView({
         locale={locale}
         label={label}
         height={height}
+        automatic={automatic}
         onHeight={setHeight}
       />
       <div
@@ -206,6 +208,7 @@ export function GalleryView({
               revision={session.revision(locale)}
               exportRevision={session.exportRevision(locale)}
               storeTextRevision={session.storeTextRevision(locale)}
+              onState={onState}
               selected={card}
               onSelect={toggle}
               onKind={(next) => route.go({ kind: next, card: null })}

@@ -3,7 +3,7 @@ import { Status } from "@/components/common";
 import { useMediaViewer } from "@/components/viewer/media-viewer";
 import { asset } from "@/lib/api";
 import { language } from "@/lib/format";
-import { devicesFor, type ProjectModel } from "@/lib/project";
+import { devicesFor, encodeAssetPath, type ProjectModel } from "@/lib/project";
 import type { Callout, Card } from "@/lib/types";
 import { Section } from "./section";
 
@@ -78,7 +78,7 @@ function Capture({
 }) {
   const openViewer = useMediaViewer();
   const [from, setFrom] = useState<string | null>(locale);
-  const src = from ? asset(model.base, `../${from}/raw/${raw.split("/").map(encodeURIComponent).join("/")}?v=${encodeURIComponent(revision)}`) : null;
+  const src = from ? asset(model.base, `../${from}/raw/${encodeAssetPath(raw)}?v=${encodeURIComponent(revision)}`) : null;
   const fallback = from && from !== locale;
   return (
     <figure className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/20 p-2 pr-3">

@@ -184,3 +184,27 @@ test('partial locale imports match original filenames and skip an unidentified s
   assert.deepEqual(fs.readFileSync(path.join(translatedRaw, '02-coverage.jpg')), fs.readFileSync(path.join(fr, 'a.jpg')));
   assert.deepEqual(fs.readFileSync(path.join(translatedRaw, '03-channels.jpg')), fs.readFileSync(path.join(fr, 'b.jpg')));
 });
+
+test('numbered imports keep gaps, reject ambiguous numbers and accept commas in paths', t => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-numbered-'));
+  t.after(() => fs.rmSync(app, {recursive: true, force: true}));
+  const shots = path.join(app, 'Phone, tablet');
+  const source = path.join(DEMO, 'en-US/raw/phone/01-home.jpg');
+  for (const [locale, files] of Object.entries({
+    'en-US': ['01-home, overview.jpg', '02-coverage.jpg', '03-channels.jpg'],
+    'de-DE': ['1-start.jpg', '03-kanäle.jpg', '04-extra.jpg'],
+    'it-IT': ['2-copertura.jpg'],
+    'fr-FR': ['01-accueil.jpg', '02-test.jpg', '02-autre.jpg'],
+  })) {
+    const dir = path.join(shots, locale);
+    fs.mkdirSync(dir, {recursive: true});
+    for (const file of files) fs.copyFileSync(source, path.join(dir, file));
+  }
+  const run = spawnSync(process.execPath, [STUDIO, 'init', '--screenshots', shots], {cwd: app, encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr);
+  const raw = locale => fs.readdirSync(path.join(app, 'store-listing', locale, 'raw/phone')).sort();
+  assert.deepEqual(raw('de-DE'), ['01-home-overview.jpg', '03-channels.jpg']);
+  assert.deepEqual(raw('it-IT'), ['02-coverage.jpg']);
+  assert.deepEqual(raw('fr-FR'), ['01-home-overview.jpg']);
+  assert.match(run.stdout, /skipped +de-DE\/04-extra.jpg/);
+});

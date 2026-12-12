@@ -9,7 +9,7 @@ import {outputProblems} from './outputs';
 import path from 'node:path';
 import {validate, type Schema} from '../core/validate';
 import {cardsFor, devicesFor, requiredCopyFields} from '../core/gallery';
-import {cardWords, count, fillWords} from '../core/layout';
+import {captureProblem, cardWords, count, fillWords} from '../core/layout';
 import {oldNames, readJson, requireListing, STUDIO_DIR} from './project';
 import {SKILL_FILE, skillState} from './skill';
 import type {Copy, Galleries, Listing, Profiles, StudioConfig} from '../core/types';
@@ -22,11 +22,12 @@ export interface Issue {
   file: string;
   /** Where in the file, as a JSON path. */
   path?: string;
+  locale?: string;
   message: string;
   /** What to do about it. */
   fix?: string;
   /** Machine-readable category used by export and the editor. */
-  code?: 'schema' | 'listing-limit' | 'placeholder' | 'store-limit' | 'untranslated';
+  code?: 'schema' | 'listing-limit' | 'placeholder' | 'store-limit' | 'untranslated' | 'borrowed';
 }
 
 export interface CheckResult {
@@ -43,7 +44,7 @@ export function imageSize(file: string): {width: number; height: number} | null 
   try {
     const head = Buffer.alloc(64 * 1024);
     const length = fs.readSync(fd, head, 0, head.length, 0);
-    if (head.readUInt32BE(0) === 0x89504e47) return {width: head.readUInt32BE(16), height: head.readUInt32BE(20)};
+    if (length >= 24 && head.readUInt32BE(0) === 0x89504e47) return {width: head.readUInt32BE(16), height: head.readUInt32BE(20)};
     if (head.toString('ascii', 0, 4) === 'RIFF' && head.toString('ascii', 8, 12) === 'WEBP') {
       for (let offset = 12; offset + 8 <= length;) {
         const type = head.toString('ascii', offset, offset + 4), size = head.readUInt32LE(offset + 4), data = offset + 8;
@@ -104,17 +105,53 @@ export function checkListing(listingDir?: string): CheckResult {
 
   const defaultLocale = config.defaultLocale || 'en-US';
   const store = storeFor(config, profiles);
-  const locales = config.locales || [defaultLocale];
+  const locales = [...new Set(config.locales || [defaultLocale])];
+  if (config.locales && locales.length !== config.locales.length)
+    error('studio.json', 'locales contains duplicate languages', {path: 'locales', code: 'schema', fix: 'List each language once.'});
   counted.locales = locales.length;
   if (!locales.includes(defaultLocale)) error('studio.json', `defaultLocale ${defaultLocale} isn't in locales`, {path: 'locales', fix: `Add "${defaultLocale}" to locales.`});
   for (const file of ['theme.css']) if (!fs.existsSync(path.join(listing, file))) warn(file, 'is missing; cards render unstyled');
 
-  // Real device ratios: every capture must match one of the configured capture sizes, in either orientation.
-  const ratios = Object.values(profiles).filter(p => p.captureWidth && p.captureHeight).flatMap(p => [p.captureWidth! / p.captureHeight!, p.captureHeight! / p.captureWidth!]);
   const defaultCopy = load<Copy>(`${defaultLocale}/copy.json`, 'copy', {}) || {};
   const resolvedGalleries: Galleries = {};
   const used = new Set<string>();
-  const checkedRaws = new Set<string>();
+  const sizes = new Map<string, ReturnType<typeof imageSize>>();
+  const checked = new Set<string>();
+  const borrowed = new Map<string, string[]>();
+  const capture = (raw: string, where: string, referenceOnly: boolean, device?: {profile?: string}) => {
+    const reference = `${defaultLocale}/raw/${raw}`;
+    for (const locale of referenceOnly ? [defaultLocale] : locales) {
+      const file = `${locale}/raw/${raw}`;
+      const full = path.join(listing, file);
+      if (!sizes.has(file)) {
+        const exists = fs.existsSync(full);
+        if (!exists && locale !== defaultLocale) {
+          sizes.set(file, null);
+          const missing = borrowed.get(locale) ?? [];
+          missing.push(raw);
+          borrowed.set(locale, missing);
+          continue;
+        }
+        counted.captures++;
+        let size = null;
+        try { if (exists && fs.statSync(full).isFile()) size = imageSize(full); } catch { /* unreadable file */ }
+        if (!size?.width || !size.height) {
+          error('gallery.json', exists ? `Cannot read capture ${file}` : `capture ${file} doesn't exist`, {
+            path: where, locale, fix: 'Recapture it or supply a readable PNG, JPEG or WebP file.'});
+          size = null;
+        }
+        sizes.set(file, size);
+      }
+      const size = sizes.get(file);
+      const key = JSON.stringify([file, device?.profile]);
+      if (!size || !device || checked.has(key)) continue;
+      checked.add(key);
+      const problem = captureProblem(size.width, size.height, profiles, device.profile);
+      if (problem) error('gallery.json', `${file}: ${problem}`, {path: where, locale,
+        fix: 'Check the profile name and captureWidth × captureHeight in profiles.json, or recapture at a configured size.'});
+    }
+    return sizes.get(reference);
+  };
 
   for (const kind of Object.keys(galleries)) {
     if (!profiles[kind]) { error('gallery.json', `gallery "${kind}" has no profile`, {path: kind, fix: `Add "${kind}" to profiles.json with its width and height.`}); continue; }
@@ -130,24 +167,21 @@ export function checkListing(listingDir?: string): CheckResult {
       const at = `${kind}[${i}]`;
       used.add(card.feature).add(`${kind}/${card.feature}`);
       const devices = devicesFor(card);
-      for (const [d, device] of devices.entries()) {
-        const raw = path.join(listing, defaultLocale, 'raw', device.raw);
-        if (checkedRaws.has(raw)) continue;
-        checkedRaws.add(raw);
-        counted.captures++;
-        if (!fs.existsSync(raw)) {
-          error('gallery.json', `capture ${defaultLocale}/raw/${device.raw} doesn't exist`, {path: devices.length > 1 ? `${at}.devices[${d}].raw` : `${at}.raw`,
-            fix: 'Capture it (`npx screenshot-studio recapture`), add the file, or fix the path.'});
-          continue;
-        }
-        const size = imageSize(raw);
-        if (size && ratios.length && !ratios.some(r => Math.abs(size.width / size.height - r) < .001))
-          error('gallery.json', `${device.raw} is ${size.width}×${size.height}, which isn't the shape of any capture size in profiles.json`, {path: `${at}.raw`,
-            fix: 'Recapture it at a configured size, or add a profile whose captureWidth × captureHeight has this shape.'});
-      }
+      const referenceOnly = !!profiles[kind].defaultLocaleOnly;
+      const dimensions = devices.map((device, d) =>
+        capture(device.raw, card.devices ? `${at}.devices[${d}].raw` : `${at}.raw`, referenceOnly, device));
       for (const [c, callout] of (card.callouts || []).entries()) {
-        if (!callout.raw && (callout.device || 0) >= devices.length) error('gallery.json', `callout ${c} points at device ${callout.device || 0}, but the card has ${devices.length}`, {path: `${at}.callouts[${c}]`});
-        if (callout.raw && !fs.existsSync(path.join(listing, defaultLocale, 'raw', callout.raw))) error('gallery.json', `callout capture ${callout.raw} doesn't exist`, {path: `${at}.callouts[${c}].raw`});
+        const where = `${at}.callouts[${c}]`;
+        const index = callout.device ?? 0;
+        if (!callout.raw && !devices[index])
+          error('gallery.json', `callout ${c} points at device ${index}, but the card has ${devices.length}`, {path: where});
+        if (callout.raw && !devices.length && !callout.place)
+          error('gallery.json', 'callout has no device to position it over', {path: where, fix: 'Set place with left, top and width.'});
+        const size = callout.raw ? capture(callout.raw, `${where}.raw`, referenceOnly) : dimensions[index];
+        if (size && callout.targetMode !== 'element' && (callout.x < 0 || callout.y < 0 ||
+          callout.x + callout.w > size.width || callout.y + callout.h > size.height))
+          error('gallery.json', `callout extends outside the ${size.width}×${size.height} capture`,
+            {path: where, fix: 'Pick a region inside the capture.'});
       }
       const words = card.sharedCopy === false ? defaultCopy[`${kind}/${card.feature}`] : {...defaultCopy[card.feature], ...defaultCopy[`${kind}/${card.feature}`]};
       for (const [l, layer] of (card.layers || []).entries()) {
@@ -170,18 +204,25 @@ export function checkListing(listingDir?: string): CheckResult {
   for (const problem of outputProblems({listing, repo: path.dirname(listing), config, profiles, galleries: resolvedGalleries, defaultLocale, locales})) error(problem.file, problem.message, {path: problem.path});
   // Starter placeholders: init writes these so the first export renders; they must never ship.
   const PLACEHOLDER = /^Your headline|One short (supporting )?line|Why it matters, briefly|One line about what \*your app\*|^One clear\n|^The core\n|Up to (80|4,?000) characters/;
-  for (const [key, entry] of Object.entries(defaultCopy)) for (const [field, value] of Object.entries(entry || {}))
-    if (typeof value === 'string' && PLACEHOLDER.test(value)) warn(`${defaultLocale}/copy.json`, `is still the starter placeholder`, {path: `${key}.${field}`, code: 'placeholder',
-      fix: field === 'title' ? 'Write a benefit headline for this screen: what it does for the person, in a few words.' : 'Write one short line that backs the headline up.'});
+  function placeholders(copy: Copy, file: string) {
+    for (const [key, entry] of Object.entries(copy)) for (const [field, value] of Object.entries(entry || {}))
+      if (typeof value === 'string' && PLACEHOLDER.test(value)) warn(file, `is still the starter placeholder`, {path: `${key}.${field}`, code: 'placeholder',
+        fix: field === 'title' ? 'Write a benefit headline for this screen: what it does for the person, in a few words.' : 'Write one short line that backs the headline up.'});
+  }
+  placeholders(defaultCopy, `${defaultLocale}/copy.json`);
   for (const key of Object.keys(defaultCopy)) if (!used.has(key)) warn(`${defaultLocale}/copy.json`, `"${key}" isn't used by any card`, {path: key, fix: 'Remove it, or fix the card\'s feature name.'});
 
   for (const locale of locales) {
     if (locale !== defaultLocale) {
+      const missingRaws = borrowed.get(locale)?.filter(raw => sizes.get(`${defaultLocale}/raw/${raw}`)) ?? [];
+      if (missingRaws.length) warn(`${locale}/raw`, `Missing ${count(missingRaws.length, 'capture')}. These use ${defaultLocale} images: ${missingRaws.slice(0, 6).join(', ')}${missingRaws.length > 6 ? ', …' : ''}`,
+        {code: 'borrowed', locale, fix: `Add the localized images under ${locale}/raw/ with the same filenames.`});
       const file = `${locale}/copy.json`;
       if (!fs.existsSync(path.join(listing, file))) warn(file, 'is missing; this language shows the default words', {fix: `Run \`npx screenshot-studio locales --init ${locale}\`.`});
       else {
         // Words still to translate: every field the default language fills in, empty here.
         const copy = load<Copy>(file, 'copy') || {};
+        placeholders(copy, file);
         const missing = requiredCopyFields(resolvedGalleries, profiles, defaultCopy, locale, defaultLocale)
           .filter(({key, field}) => !copy[key]?.[field]?.trim()).map(({key, field}) => `${key}.${field}`);
         if (missing.length) warn(file, `${count(missing.length, 'field')} not translated yet; those cards show ${defaultLocale} words: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', …' : ''}`,

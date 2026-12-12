@@ -24,6 +24,7 @@ import { copyText, pretty } from "@/lib/format";
 import {
   cardsFor,
   devicesFor,
+  encodeAssetPath,
   nodesFile,
   type ProjectModel,
   type ProjectSession,
@@ -85,11 +86,11 @@ function Picker({
     [image, setImage] = useState<HTMLImageElement | null>(null);
   const raw = saved.raw || devices[device]?.raw,
     reference = `../${model.reference}/raw/`,
-    url = asset(model.base, reference + raw),
+    url = asset(model.base, reference + encodeAssetPath(raw)),
     capture = useReferenceCapture(
       image,
       url,
-      asset(model.base, reference + nodesFile(raw)),
+      asset(model.base, reference + encodeAssetPath(nodesFile(raw))),
     ),
     { size, nodes } = capture;
 

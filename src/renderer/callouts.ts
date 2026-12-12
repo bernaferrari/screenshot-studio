@@ -2,7 +2,7 @@
 // language's capture; in other languages they follow the same UI element through the layout sidecars. A callout may
 // also come from another capture of the same scene (`raw`, e.g. a notification shade or a dialog), placed on the
 // card with `place: {left, top, width}` in canvas pixels.
-import {followCallout, nodesFile} from '../core/gallery';
+import {encodeAssetPath, followCallout, nodesFile} from '../core/gallery';
 import {calloutPlacement} from '../core/layout';
 import type {Box, Callout, CardReport, RenderedDevice, UiTree} from '../core/types';
 import type {LoadCapture} from './devices';
@@ -38,8 +38,8 @@ export async function drawCallouts(callouts: Callout[], scene: CalloutScene) {
     const source: Source = c.raw ? await sourceFor(c.raw) : measured[c.device || 0];
     let box = {x: c.x, y: c.y, w: c.w, h: c.h, target: c.target, targetId: c.targetId, targetClass: c.targetClass, targetMode: c.targetMode};
     if (source.locale !== defaultLocale || c.targetMode === 'element') {
-      const reference = await json<UiTree>(`../${defaultLocale}/raw/${nodesFile(source.spec.raw)}`, true);
-      const localized = source.locale === defaultLocale ? reference : await json<UiTree>(`../${source.locale}/raw/${nodesFile(source.spec.raw)}`, true);
+      const reference = await json<UiTree>(`../${defaultLocale}/raw/${encodeAssetPath(nodesFile(source.spec.raw))}`, true);
+      const localized = source.locale === defaultLocale ? reference : await json<UiTree>(`../${source.locale}/raw/${encodeAssetPath(nodesFile(source.spec.raw))}`, true);
       const sizeMatches = localized?.width === source.img.naturalWidth && localized?.height === source.img.naturalHeight;
       const moved = c.targetMode === 'element' && !sizeMatches ? null : followCallout(box, reference, localized);
       if (moved) { box = {...box, ...moved}; if (source.locale !== defaultLocale) report.movedCallouts.push(index); }

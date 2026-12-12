@@ -59,6 +59,7 @@ export function CopyEditor({
       {
         items: artworkMedia(model, locale, preview.kind, preview.cards, {
           revision: session.revision(locale),
+          exportRevision: session.exportRevision(locale),
         }),
         index: preview.index,
         title: "Saved preview",

@@ -26,7 +26,7 @@ function fixture(t) {
       locales: ["en-US", "de-DE"],
     });
     write(path.join(listing, "profiles.json"), {
-      phone: { width: 400, height: 800 },
+      phone: { width: 400, height: 800, captureWidth: 1080, captureHeight: 2340 },
       tablet7: { width: 800, height: 1200 },
     });
     write(path.join(listing, "gallery.json"), {
@@ -39,7 +39,7 @@ function fixture(t) {
     write(path.join(listing, "de-DE/copy.json"), {
       home: { title: "Hallo", body: "" },
     });
-    write(path.join(listing, "en-US/raw/phone/home.png"), "capture");
+    fs.cpSync(path.join(__dirname, "fixtures/golden/en-US/raw/phone/01-home.png"), path.join(listing, "en-US/raw/phone/home.png"));
     write(path.join(listing, "en-US/raw/phone/home.nodes.json"), { nodes: [] });
     write(path.join(listing, "en-US/phone/01-home.jpg"), "export");
     write(path.join(listing, "en-US/tablet7/01-home.jpg"), "export");
@@ -363,12 +363,15 @@ test("a coalesced event that names only a folder (or nothing) still reports each
 test("the review route joins the file check with the last export's notes and warnings", async (t) => {
   const f = fixture(t), root = f.app("Review"), listing = path.join(root, "store-listing");
   const [project] = await f.store.add([root]);
-  f.write(path.join(listing, "export-report.json"), {
-    ok: false, error: "Fonts failed to load: de-DE/phone/01-home.jpg", cards: [], locales: [{ locale: "de-DE" }],
-    warnings: ["de-DE/phone/01-home.jpg: \"Welt\" is left on a short last line; reword or shorten the copy"],
-    finishedAt: "2026-01-01T00:00:00.000Z", options: { locales: ["de-DE"] },
-  });
-  f.write(path.join(listing, "de-DE/assets.json"), { galleries: { phone: [{ file: "phone/01-home.jpg", feature: "home", slide: 0, notes: ["untranslated: body"] }] } });
+  const location = {locale: 'de-DE', kind: 'phone', index: 0, file: 'de-DE/phone/01-home.jpg'};
+  const note = (code, message) => ({...location, code, message, level: 'warning'});
+  const card = {...location, feature: 'home', diagnostics: [note('shrunk', 'copy shrunk to 90%')]};
+  const run = {ok: true, finishedAt: '2026-01-01', cards: [card], diagnostics: [],
+    lastRun: {cards: 1, locales: ['de-DE']}, locales: [{locale: 'de-DE'}]};
+  const failure = {...run, ok: false, error: 'Fonts failed to load: de-DE/phone/01-home.jpg',
+    cards: [{...card, diagnostics: [note('untranslated', 'untranslated: body')]}],
+    diagnostics: [{...note('widow', 'Welt is left on a short last line'), fix: 'Reword or shorten the copy.'}]};
+  f.write(path.join(listing, 'export-report.json'), failure);
   const server = await serve(f.root, 0, { workspace: f.store, editable: true });
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const review = await (await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project.id}/review`)).json();
@@ -382,14 +385,15 @@ test("the review route joins the file check with the last export's notes and war
   assert.equal(widow.file, "de-DE/phone/01-home.jpg");
   assert.deepEqual(widow.card, { kind: "phone", index: 0, feature: "home" });
   assert.match(widow.fix, /Reword/);
-  const card = {locale: 'de-DE', kind: 'phone', index: 0, feature: 'home', file: 'de-DE/phone/01-home.jpg',
-    notes: ['copy shrunk to 90%']};
-  fs.rmSync(path.join(listing, 'de-DE/assets.json'));
-  f.write(path.join(listing, 'export-report.json'), {ok: true, finishedAt: '2026-01-01', cards: [card],
-    diagnostics: [], lastRun: {cards: 1, locales: ['de-DE']}, warnings: [], locales: []});
+  f.write(path.join(listing, 'export-report.json'), run);
   const refreshed = await (await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project.id}/review`)).json();
   assert.equal(refreshed.issues.find(issue => issue.message === 'copy shrunk to 90%').file, card.file);
   assert.equal(refreshed.lastExport.cards, 1);
+  f.write(path.join(listing, 'gallery.json'), {phone: [{feature: 'other'}, {feature: 'home'}]});
+  f.write(path.join(listing, 'export-report.json'), {...run, lastAttempt: failure});
+  const reordered = await (await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project.id}/review`)).json();
+  for (const message of ['untranslated: body', 'copy shrunk to 90%'])
+    assert.deepEqual(reordered.issues.find(issue => issue.message === message).card, {kind: 'phone', index: 1, feature: 'home'});
   // A missing capture names its card through the JSON path.
   f.write(path.join(listing, "gallery.json"), { phone: [{ feature: "home", raw: "phone/missing.png" }], tablet7: { inherits: "phone", cards: [{}] } });
   const again = await (await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${project.id}/review`)).json();
@@ -438,14 +442,16 @@ test('PUT rejects non-object and schema-invalid copy and gallery payloads', asyn
   assert.equal((await fetch(galleryUrl, {method: 'PUT', body: JSON.stringify({phone: 'invalid'})})).status, 400);
 });
 
-test('review matches stale warnings with --prune suffix and uses store-aware listing limits', async t => {
+test('review shows obsolete outputs with their fixes and uses store-aware listing limits', async t => {
   const f = fixture(t), root = f.app('ReviewStale'), listing = path.join(root, 'store-listing');
   f.write(path.join(listing, 'profiles.json'), {iphone: {width: 1320, height: 2868, frame: 'iphone', platform: 'ios'}});
   f.write(path.join(listing, 'gallery.json'), {iphone: [{feature: 'home', raw: 'iphone/home.png'}]});
   f.write(path.join(listing, 'en-US/listing.json'), {title: 'A'.repeat(40)});
   f.write(path.join(listing, 'export-report.json'), {
     ok: true, cards: [], locales: [{locale: 'en-US'}],
-    warnings: ['en-US/iphone/99-old.jpg is no longer in the gallery; delete it, or export with --prune'],
+    lastRun: {cards: 0, locales: ['en-US']},
+    diagnostics: [{code: 'obsolete', level: 'warning', file: 'en-US/iphone/99-old.jpg',
+      message: 'en-US/iphone/99-old.jpg is obsolete', fix: 'Export with --prune.'}],
     finishedAt: '2026-01-01T00:00:00.000Z',
   });
   const [project] = await f.store.add([root]);

@@ -947,6 +947,13 @@ test("the gallery strip lays its cards side by side, scrolls sideways, and its s
   const before = await slider.getAttribute("aria-valuenow");
   await slider.press("ArrowRight");
   assert.notEqual(await slider.getAttribute("aria-valuenow"), before);
+  await page.getByRole("button", {name: "Decrease preview size"}).click();
+  assert.equal(await slider.getAttribute("aria-valuenow"), before);
+  await page.getByRole("button", {name: "Increase preview size"}).click();
+  assert.equal(await slider.getAttribute("aria-valuetext"), `${Number(before) + 20} pixels tall`);
+  await page.getByRole("button", {name: "Fit preview to window"}).click();
+  assert.equal(await slider.getAttribute("aria-valuenow"), before);
+  assert.equal(await page.evaluate(() => localStorage.getItem("studio-preview-height")), null);
 });
 
 test("a long gallery stays fitted and keeps controls visible on mobile and after resize", async (t) => {
@@ -1337,28 +1344,20 @@ test("the review queue lists check and export issues with fixes and opens their 
   const copy = JSON.parse(fs.readFileSync(listing + "/en-US/copy.json"));
   copy.unused = { title: "Nobody reads me" };
   write(listing + "/en-US/copy.json", copy);
+  const location = {locale: 'de-DE', kind: 'phone', index: 0, file: 'de-DE/phone/01-hello.png'};
   write(listing + "/export-report.json", {
     ok: true,
-    cards: [{}],
-    warnings: [
-      "de-DE/phone: the background breaks at the seam between cards 1 and 2 (12% of rows differ)",
-      "en-US/phone/old.png is no longer in the gallery; delete it",
+    cards: [{...location, feature: 'hello', diagnostics: [
+      {...location, level: 'warning', code: 'untranslated', message: 'untranslated: title'},
+    ]}],
+    diagnostics: [
+      {...location, level: 'warning', code: 'seam', message: 'The background breaks at the seam between cards 1 and 2'},
+      {level: 'warning', code: 'obsolete', file: 'en-US/phone/old.png', message: 'This image is no longer in the gallery'},
     ],
+    lastRun: {cards: 1, locales: ['de-DE']},
     locales: [{ locale: "de-DE" }],
     finishedAt: new Date().toISOString(),
     options: { locales: ["de-DE"] },
-  });
-  write(listing + "/de-DE/assets.json", {
-    galleries: {
-      phone: [
-        {
-          file: "phone/01-hello.png",
-          feature: "hello",
-          slide: 0,
-          notes: ["untranslated: title"],
-        },
-      ],
-    },
   });
   await page.goto(base + projects[0].editorURL + "?view=review");
   const issues = page.locator(".review-issue");
@@ -1556,11 +1555,19 @@ test('a missing export becomes viewable when a partial export finishes', async t
   const viewer = card.getByRole('button', {name: 'Open Hello in image viewer'});
   await card.getByText('Not exported', {exact: true}).waitFor();
   assert.ok(await viewer.isDisabled());
+  await card.getByRole('button', {name: 'Inspect Hello'}).click();
+  const inspector = page.getByRole('region', {name: 'Hello card'});
+  await inspector.getByText('This image is missing.', {exact: false}).waitFor();
+  assert.ok(await inspector.getByRole('button', {name: 'Open in viewer'}).isDisabled());
   write(imageFile, png(400, 800));
   write(listing + '/export-report.json', {ok: true, cards: [{locale: 'en-US'}], options: {gallery: 'phone', card: 0}});
   await card.getByText('Not exported', {exact: true}).waitFor({state: 'hidden'});
+  const url = await card.locator('img').getAttribute('src');
+  assert.match(url, /[?]v=\d+/);
+  assert.ok(await inspector.getByRole('button', {name: 'Open in viewer'}).isEnabled());
   await viewer.click();
   await waitViewer(page, 'image');
+  assert.equal(await page.locator('.image-viewer-stage img').getAttribute('src'), url);
 });
 
 test('an open inspector switches to a newly captured localized screen', async t => {

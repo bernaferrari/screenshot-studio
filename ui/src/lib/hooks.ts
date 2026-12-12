@@ -25,7 +25,7 @@ export function useStoredNumber(
   fallback: number,
   min: number,
   max: number,
-): [number, (value: number) => void] {
+): [number, (value: number | null) => void, boolean] {
   const [value, setValue] = useState<number | null>(() => {
     try {
       const stored = Number(localStorage.getItem(key));
@@ -39,17 +39,18 @@ export function useStoredNumber(
     }
   });
   const update = useCallback(
-    (next: number) => {
+    (next: number | null) => {
       setValue(next);
       try {
-        localStorage.setItem(key, String(next));
+        if (next === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, String(next));
       } catch {
         // Private mode: the value lasts for this page.
       }
     },
     [key],
   );
-  return [value ?? fallback, update];
+  return [value ?? fallback, update, value === null];
 }
 
 /** Run `handler` on a keyboard shortcut anywhere in the page. */

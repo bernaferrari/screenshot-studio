@@ -1,7 +1,7 @@
 // The card's devices: a frame per capture, loaded from this language's raw/ folder (or the default language's while
 // it is missing), checked for a real device ratio, sized, measured, labelled and kept within the card.
-import {devicesFor} from '../core/gallery';
-import {boundsFor, boundsProblem, frameSize, hasDeviceRatio, parseHighlight} from '../core/layout';
+import {encodeAssetPath, devicesFor} from '../core/gallery';
+import {boundsFor, boundsProblem, captureProblem, frameSize, parseHighlight} from '../core/layout';
 import type {Box, Card, CardReport, DeviceSpec, FrameKind, Profile, Profiles, RenderedDevice, StudioConfig} from '../core/types';
 import {appendRuns} from './text';
 
@@ -11,12 +11,12 @@ export function captureLoader(locale: string, defaultLocale: string, report: Car
   return (img: HTMLImageElement, raw: string) => new Promise<string | null>(resolve => {
     img.onload = () => resolve(img.dataset.fallback ? defaultLocale : locale);
     img.onerror = () => {
-      if (img.dataset.fallback) return resolve(null);
+      if (locale === defaultLocale || img.dataset.fallback) return resolve(null);
       img.dataset.fallback = 'true';
       report.fallbackCaptures.push(raw);
-      img.src = `../${defaultLocale}/raw/${raw}`;
+      img.src = `../${defaultLocale}/raw/${encodeAssetPath(raw)}`;
     };
-    img.src = `../${locale}/raw/${raw}`;
+    img.src = `../${locale}/raw/${encodeAssetPath(raw)}`;
   });
 }
 export type LoadCapture = ReturnType<typeof captureLoader>;
@@ -47,12 +47,9 @@ export async function settleDevices(devices: Device[], profiles: Profiles): Prom
   devices.forEach((d, i) => { if (!locales[i]) throw new Error(`Missing capture ${d.spec.raw}`); });
   await Promise.all([...document.images].map(image => image.decode()));
   await document.fonts.ready;
-  const ratios = Object.values(profiles).filter(p => p.captureWidth && p.captureHeight).flatMap(p => [p.captureWidth! / p.captureHeight!, p.captureHeight! / p.captureWidth!]);
   for (const {img, spec} of devices) {
-    const own = spec.profile ? profiles[spec.profile] : null;
-    const expected = own?.captureWidth && own.captureHeight ? own.captureWidth / own.captureHeight : null;
-    if (!hasDeviceRatio(img.naturalWidth, img.naturalHeight, ratios, expected))
-      throw new Error(`Recapture ${spec.raw}: ${img.naturalWidth}×${img.naturalHeight} is not a configured device ratio`);
+    const problem = captureProblem(img.naturalWidth, img.naturalHeight, profiles, spec.profile);
+    if (problem) throw new Error(`Recapture ${spec.raw}: ${problem}`);
   }
   return locales;
 }

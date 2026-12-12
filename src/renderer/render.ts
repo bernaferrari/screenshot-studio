@@ -27,7 +27,9 @@ const layoutWords = [kind, slide.feature, ...(slide.layout || '').split(/\s+/).f
 
 root.lang = locale;
 root.dir = (config.rtl || []).includes(locale) ? 'rtl' : 'ltr';
-root.classList.add(kind, `frame-${profile.frame || 'phone'}`, W > H ? 'landscape' : 'portrait');
+root.dataset.gallery = kind;
+if (kind && !/\s/.test(kind)) root.classList.add(kind);
+root.classList.add(`frame-${profile.frame || 'phone'}`, W > H ? 'landscape' : 'portrait');
 root.style.setProperty('--canvas-width', `${W}px`);
 root.style.setProperty('--canvas-height', `${H}px`);
 // Where the card sits in its gallery's strip, so a CSS background can run across every card: size it to

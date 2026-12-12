@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export type FrameState =
   | { status: "loading" }
   | { status: "ready"; report: CardReport }
-  | { status: "failed" }
+  | { status: "failed"; stale: boolean }
   | { status: "missing" }
   | { status: "exported" };
 
@@ -57,7 +57,8 @@ export function CardFrame({
     [frames, setFrames] = useState<{ revision: string; ready: boolean }[]>(
       () => [{ revision, ready: false }],
     ),
-    [failed, setFailed] = useState(false),
+    [failedExport, setFailedExport] = useState<string | null>(null),
+    [failedRevision, setFailedRevision] = useState<string | null>(null),
     [poster, setPoster] = useState<string | null>(locale),
     container = useRef<HTMLDivElement>(null),
     [inView, setInView] = useState(false),
@@ -84,12 +85,14 @@ export function CardFrame({
     );
   }, [revision]);
   useEffect(() => {
-    setFailed(false);
     setPoster(locale);
+  }, [locale, exportRevision]);
+  useEffect(() => {
     if (source === "live") state.current?.({ status: "loading" });
-  }, [locale, source, exportRevision]);
+  }, [source, revision]);
 
   const ready = (frame: string, report: CardReport) => {
+    if (frame !== revision) return;
     // The newest rendered frame wins; older ones leave.
     setFrames((old) => {
       const at = old.findIndex((f) => f.revision === frame);
@@ -114,7 +117,7 @@ export function CardFrame({
       data-card-frame={source}
     >
       {source === "exported" ? (
-        failed ? (
+        failedExport === exported ? (
           <div className="missing flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
             <ImageOff className="size-6" />
             <strong className="font-medium">No export yet</strong>
@@ -125,9 +128,12 @@ export function CardFrame({
             key={exported}
             src={exported}
             alt={`${card.feature} · exported artwork in ${locale}`}
-            onLoad={() => onState?.({ status: "exported" })}
+            onLoad={() => {
+              setFailedExport(null);
+              onState?.({ status: "exported" });
+            }}
             onError={() => {
-              setFailed(true);
+              setFailedExport(exported);
               onState?.({ status: "missing" });
             }}
             className="size-full object-contain"
@@ -137,7 +143,7 @@ export function CardFrame({
         <>
           {shown < 0 && poster && (
             <img
-              src={exportURL(model, poster, kind, card, index)}
+              src={exportURL(model, poster, kind, card, index, exportRevision)}
               alt=""
               loading="lazy"
               draggable={false}
@@ -159,12 +165,18 @@ export function CardFrame({
               ready={frame.ready}
               onReady={(report) => ready(frame.revision, report)}
               onFail={() => {
+                if (frame.revision !== revision) return;
                 setFrames((old) => old.filter((f) => f.revision !== frame.revision));
-                if (shown < 0) state.current?.({ status: "failed" });
+                setFailedRevision(revision);
+                state.current?.({ status: "failed", stale: shown >= 0 });
               }}
             />
           ))}
-          {shown < 0 && (
+          {failedRevision === revision ? (
+            <span className="absolute inset-x-0 bottom-0 z-10 bg-background/95 p-2 text-center text-xs font-medium text-destructive">
+              {shown >= 0 ? "Showing previous preview" : "Preview unavailable"}
+            </span>
+          ) : shown < 0 && (
             <div aria-hidden className="card-shimmer pointer-events-none absolute inset-0 z-10" />
           )}
         </>

@@ -3,6 +3,7 @@
  * Server-Sent Events stream that tells those tabs which files changed. Edits arrive in bursts (an agent rewriting
  * theme.css, an exporter writing a language), so changes are collected for a moment and sent together.
  */
+import {LOCALE} from '../../core/gallery';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {IncomingMessage, ServerResponse} from 'node:http';
@@ -13,8 +14,6 @@ export interface ListingChange {
 }
 
 const IMAGE = /\.(png|jpe?g|webp)$/i;
-/** Locale folders hold copy, captures (raw/) and exports; exports are images anywhere else in the folder. */
-const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 /**
  * Whether a change matters to the editor. The studio copy (studio/) and export outputs (rendered cards, contact
