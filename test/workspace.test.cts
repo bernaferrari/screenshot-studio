@@ -346,8 +346,10 @@ test("a coalesced event that names only a folder (or nothing) still reports each
   t.after(() => fs.rmSync(listing, { recursive: true, force: true }));
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(listing, file)), { recursive: true }); fs.writeFileSync(path.join(listing, file), text); };
   write("gallery.json", "{}");
-  const since = Date.now() + 5000;
-  for (const file of ["gallery.json"]) fs.utimesSync(path.join(listing, file), new Date(since - 60000), new Date(since - 60000));
+  // A fractional second can round down in utimes on Linux. Keep the inclusive boundary exact.
+  const since = Date.UTC(2025, 0, 1);
+  const older = new Date(since - 60000);
+  fs.utimesSync(path.join(listing, "gallery.json"), older, older);
   write("theme.css", "body{}"); write("de-DE/raw/phone/home.png", "png"); write("de-DE/phone/01-home.jpg", "jpg"); write("studio/render.js", "x");
   for (const file of ["theme.css", "de-DE/raw/phone/home.png", "de-DE/phone/01-home.jpg", "studio/render.js"]) fs.utimesSync(path.join(listing, file), new Date(since), new Date(since));
   // A named file is itself; exports and the studio copy are never news.
