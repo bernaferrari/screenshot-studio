@@ -28,6 +28,16 @@ Your Play set is in `store-listing/en-US/`, phone and tablet screenshots sorted 
 
 ## Work with an agent
 
+[Connect Codex, Claude Code or Cursor and copy a starter prompt](docs/agents.md). An agent can discover the tools before creating a listing.
+
+```sh
+npx screenshot-studio skill --install .
+npx screenshot-studio manifest --json
+npx screenshot-studio search "two phones side by side"
+```
+
+To connect Claude Code, run
+
 ```sh
 claude mcp add screenshot-studio -- npx screenshot-studio mcp
 ```
@@ -100,6 +110,10 @@ The same studio makes the store listings and READMEs of [SDK Monitor](https://gi
 
 | Command | Does |
 |---|---|
+| `manifest --json` | Discover commands, guides and MCP schemas |
+| `docs`, `search`, `examples` | Read installed guides, find a topic or render a sample |
+| `skill` | Read the agent skill or install it with `--install .` |
+| `explore` | Preview a gallery or compare cards, layouts and themes without changing exports |
 | `demo` | A finished example from real captures, exported and opened in the editor (`--theme`, `--3d`) |
 | `init` | Set up an app from screenshots, or for capture on Android or iOS, with a theme |
 | `studio` | The editor |

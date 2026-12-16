@@ -14,6 +14,9 @@ How to work: **edit → check → render → look → refine.** Run `check` afte
 
 ## Start here
 
+- [All guides and the skill](studio/llms-full.txt) or `npx screenshot-studio docs full`. Start small with `docs`, `docs layouts`, `search "two phones"`, `examples duo` or `manifest --json`. Read `skill` or run `skill --install .` before setup.
+- MCP can start without a listing. Try `get_docs`, `list_examples`, then `init_listing`. Preview with `render_card`, `compare_card` and `preview_gallery` before `export`. The CLI equivalent is `explore` with optional `--card home --compare`, `--layouts all` or `--themes all`.
+
 - [Agent skill](skills/store-screenshots/SKILL.md): the whole job for an agent: setup, which file to edit for what, what a good card looks like, what to check before finishing. `init` installs it at `.agents/skills/store-screenshots/` and `.claude/skills/store-screenshots/` and keeps it current.
 - [Agents](docs/agents.md): the skill, the MCP server's tools, and the edit/check/render loop
 - [Playbook](docs/playbook.md): taking an app from nothing to a strong listing and README, in order

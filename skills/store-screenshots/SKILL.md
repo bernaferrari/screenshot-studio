@@ -32,17 +32,25 @@ Prefer the MCP server (`claude mcp add screenshot-studio -- npx screenshot-studi
 
 | Tool | Use it to |
 |---|---|
+| `get_docs`, `list_examples` | Find a topic or a working example. Ask for a named example with `render: true` to see it. |
+| `init_listing` | Set up a new app. Pass its folder as `app` and the screenshots folder as `screenshots`. |
+| `explore` | Try layouts or themes on one card in a temporary copy. Inspect failed variants in `results`. |
+| `compare_card` | See the last local export alongside the proposed change. |
+| `preview_gallery` | Judge the current strip in one language before export. |
 | `describe_listing` | Learn the galleries, cards, captures, headlines and output files. Call it first. |
 | `check` | Validate every file in a second. Run it after every edit. |
 | `explain_card` | Resolve inherited settings, translations, capture sizes and bounds before changing a layout. |
 | `review` | Check the current renders against published cards without writing anything. |
 | `record_tour` | Start, mark shots between emulator taps, then finish for a TypeScript draft. |
-| `render_card` | See one card. Its `layout` gives every device, the headline and each callout in card pixels. |
+| `render_card` | Preview one card without writing. Its `layout` gives every device, the headline and each callout in card pixels. |
 | `export` | Render and check everything, and write the images. |
 | `view_image` | Look at a card, a capture, or the gallery’s `contactSheets[locale]` path from `describe_listing` when available. |
 | `emulator_screen`, `emulator_tap` | See and move around the app on the capture emulator (section 6). |
 
-Without MCP, the CLI does the same: `check`, `export --gallery phone --card home`, `export`, `screen`; add `--json` for
+Before writing, use `compare_card` and `preview_gallery`. The file in a preview is the proposed export destination. Inspect the returned image. Run `review` while the previous images are still available.
+
+Without MCP, try `npx screenshot-studio docs layouts`, `search "two phones"` and `examples duo`.
+Use `explore --gallery phone --card home` to preview. Add `--compare`, `--themes all` or `--layouts all` separately. Open the printed JPEG. Use `check`, `review`, `export` and `screen` with `--json` for
 results you can parse, and open the images yourself.
 
 ## 3. What to edit

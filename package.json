@@ -1,6 +1,6 @@
 {
   "name": "screenshot-studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Real app screens in, Google Play and README art out: captures, themes, every language, checked.",
   "license": "MIT",
   "repository": {
@@ -55,7 +55,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "npm run build:studio && npm run build:ui",
     "prepack": "npm run build",
-    "test": "node --test test/gallery.test.cts test/layout.test.cts test/workspace.test.cts test/ios.test.cts test/schemas.test.cts test/icon.test.cts test/check.test.cts test/tailwind.test.cts test/init.test.cts test/capture.test.cts test/editor.test.mts test/export.test.cts",
+    "test": "node --test test/agents.test.cts test/gallery.test.cts test/layout.test.cts test/workspace.test.cts test/ios.test.cts test/schemas.test.cts test/icon.test.cts test/check.test.cts test/tailwind.test.cts test/init.test.cts test/capture.test.cts test/editor.test.mts test/export.test.cts",
+    "benchmark:agents": "node scripts/benchmark-agents.mts",
     "test:ui": "node --test test/navigation.browser.cts",
     "build:studio": "npm run schemas && tsc -p tsconfig.json && tsc -p tsconfig.shapes.json && node scripts/build-studio.mts",
     "build:ui": "vite build && node scripts/install-ui.mts",

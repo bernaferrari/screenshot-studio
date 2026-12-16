@@ -12,6 +12,8 @@ import {HELP, helpText, usage} from './commands';
 type Command = {run: (argv: string[]) => Promise<number>};
 
 const COMMANDS: Record<string, Command> = {
+  ...Object.fromEntries(['manifest', 'docs', 'search', 'examples', 'skill'].map(name => [name, {run: async (argv: string[]) => (await import('../node/discovery')).run(name, argv)}])),
+  explore: {run: async argv => (await import('../node/preview')).run(argv)},
   init: {run: async argv => (await import('../node/init')).run(argv)},
   demo: {run: async argv => (await import('../node/demo')).run(argv)},
   themes: {run: async () => { const {themes} = await import('../node/init'); for (const t of themes()) console.log(`${t.name.padEnd(14)} ${t.description}`); return 0; }},
@@ -126,6 +128,9 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 // The library, for tools and tests: `require('screenshot-studio')`.
+export {documentation, examples, searchDocs, manifest} from '../node/discovery';
+export {preview, explore} from '../node/preview';
+export {createTools} from '../node/mcp';
 export type * from '../core/types';
 export type {ExportDiagnostic} from '../node/export-diagnostics';
 export type {ExportOptions, ExportResult, ExportedCard, LocaleTally} from '../node/export';

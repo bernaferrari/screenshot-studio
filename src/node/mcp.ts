@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import {TourRecording} from './capture/recording';
+import {validate, type Schema} from '../core/validate';
 import {boundsFor} from '../core/layout';
 import {sheetFile} from './outputs';
 import {reviewListing} from './review';
@@ -18,6 +19,9 @@ import {findListing, loadListing, readCopy} from './project';
 import {launchBrowser} from './playwright';
 import {cardsFor, requiredRaws, outputFile, withCopy} from '../core/gallery';
 import {inside} from './workspace/store';
+import {documentation, examples, searchDocs} from './discovery';
+import {explore, preview, reference} from './preview';
+import {init, themes} from './init';
 import {usage} from '../cli/commands';
 
 const PROTOCOL = '2025-06-18';
@@ -25,22 +29,75 @@ const PROTOCOL = '2025-06-18';
 interface Tool {
   name: string;
   description: string;
-  inputSchema: {type: 'object'; properties: Record<string, unknown>; required?: string[]};
+  inputSchema: {type: 'object'; properties: Record<string, Schema>; required?: string[]};
   call(args: Record<string, unknown>): Promise<Content[] | {content: Content[]; isError: true}>;
 }
-type Content = {type: 'text'; text: string} | {type: 'image'; data: string; mimeType: string};
+type Content = {type: 'text'; text: string; value?: unknown} | {type: 'image'; data: string; mimeType: string};
 
-const text = (value: unknown): Content => ({type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)});
+const text = (value: unknown): Content => ({type: 'text', value, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2)});
 const listingArg = {listing: {type: 'string', description: 'The app folder or its store-listing folder. Defaults to the one the server was started in.'}};
 
 export function createTools(defaultListing?: string): Tool[] {
   let recording: TourRecording | undefined;
   const where = (args: Record<string, unknown>) => {
     const found = findListing(typeof args.listing === 'string' ? args.listing : defaultListing);
-    if (!found) throw new Error('No store-listing/studio.json found. Run `npx screenshot-studio init` in the app first, or pass "listing".');
+    if (!found) throw new Error('No store-listing/studio.json found. Call init_listing or run `npx screenshot-studio init` in the app first, or pass "listing".');
     return found;
   };
+  const selection = {...listingArg, gallery: {type: 'string', description: 'Gallery name from describe_listing.'},
+    locale: {type: 'string', description: 'Defaults to the reference language.'}};
+  const cardArg = {type: ['string', 'integer'], description: 'Feature name or zero-based index.'};
   return [
+    {
+      name: 'get_docs',
+      description: 'Read the installed guides without a listing. Omit topic for the index, pass layouts, themes/shaders, callouts or skill, or search by query.',
+      inputSchema: {type: 'object', properties: {topic: {type: 'string'}, query: {type: 'string'}}},
+      async call(args) {
+        if (args.query && args.topic) throw new Error('Choose either query or topic.');
+        return [text(args.query ? searchDocs(String(args.query)) : documentation(args.topic as string | undefined))];
+      },
+    },
+    {
+      name: 'list_examples',
+      description: 'List themes and working configuration snippets. Give a name and render=true for a visual example using bundled captures.',
+      inputSchema: {type: 'object', properties: {name: {type: 'string'}, render: {type: 'boolean'}}},
+      async call(args) {
+        const name = args.name as string | undefined;
+        if (args.render && !name) throw new Error('Choose one example name to render.');
+        const result = examples(name);
+        return [text(result), ...(args.render && name ? [await image(await reference(name), 1600)] : [])];
+      },
+    },
+    {
+      name: 'init_listing',
+      description: 'Create store-listing and install agent skills in an app folder. Existing listing files are kept. Paths are relative to the server working directory.',
+      inputSchema: {type: 'object', required: ['app'], properties: {
+        app: {type: 'string', description: 'App project folder, e.g. "."'}, name: {type: 'string'}, screenshots: {type: 'string', description: 'Folder of captures or comma-separated file paths.'},
+        platform: {type: 'string', enum: ['android', 'ios']}, package: {type: 'string', description: 'Package or bundle ID for a capture tour.'},
+        locales: {type: 'array', items: {type: 'string'}}, theme: {type: 'string', enum: themes().map(t => t.name)},
+      }},
+      async call(args) {
+        if (typeof args.app !== 'string' || !args.app.trim()) throw new Error('Pass the app folder as app.');
+        return [text(init({app: args.app, name: args.name as string, screenshots: args.screenshots as string,
+          theme: args.theme as string, platform: args.platform as 'ios' | 'android', package: args.package as string, locales: args.locales as string[], log() {}}))];
+      },
+    },
+    ...['preview_gallery', 'compare_card', 'explore'].map((name): Tool => ({
+      name,
+      description: name === 'compare_card' ? 'Compare one card with its last local export, without writing. Returns a labeled image and visualChange.'
+        : name === 'preview_gallery' ? 'See current cards edge to edge without exporting, even when contact sheets are disabled.'
+        : 'Compare a card across layouts or themes in a temporary copy. Pass one comma-separated list or all. Inspect results for skipped variants.',
+      inputSchema: {type: 'object', properties: {...selection, ...(name !== 'preview_gallery' && {card: cardArg}),
+        ...(name === 'explore' && {themes: {type: 'string'}, layouts: {type: 'string'}})}, required: name === 'compare_card' ? ['gallery', 'card'] : ['gallery']},
+      async call(args) {
+        if (name === 'explore' && !args.themes && !args.layouts) throw new Error('Pass themes or layouts, e.g. layouts="all".');
+        if (name === 'compare_card' && args.card == null) throw new Error('Choose a card from describe_listing.');
+        const {bytes, ...data} = await explore({listing: where(args), gallery: String(args.gallery), locale: args.locale as string,
+          card: name === 'preview_gallery' ? undefined : args.card as string | number, compare: name === 'compare_card',
+          ...(name === 'explore' && {themes: args.themes as string, layouts: args.layouts as string})});
+        return [await image(bytes, 2048), text(data)];
+      },
+    })),
     {
       name: 'describe_listing',
       description: 'What the listing contains: galleries and their sizes, every card (feature, layout, captures, headline in the default language, output file), languages and the theme files. Start here.',
@@ -117,21 +174,12 @@ export function createTools(defaultListing?: string): Tool[] {
     },
     {
       name: 'render_card',
-      description: 'Render one card and return the image, so you can see it. Also returns the renderer\'s notes (copy shrunk to fit, borrowed captures), where every device, the headline and each callout landed in card pixels (layout), or why it failed (copy that doesn\'t fit, a device out of bounds). Use it to iterate on theme.css, gallery.json or copy.json.',
-      inputSchema: {type: 'object', properties: {
-        ...listingArg,
-        gallery: {type: 'string', description: 'The gallery, e.g. phone, tablet7, tablet10, readme.'},
-        card: {type: ['string', 'integer'], description: 'The card: its feature name (as describe_listing lists it), or its index in the gallery from 0.'},
-        locale: {type: 'string', description: 'The language (default: the default language).'},
-      }, required: ['gallery', 'card']},
+      description: 'Preview one card without writing and return the image, so you can see it. Also returns the renderer\'s notes (copy shrunk to fit, borrowed captures), where every device, the headline and each callout landed in card pixels (layout), or why it failed (copy that doesn\'t fit, a device out of bounds). The file is the proposed export path.',
+      inputSchema: {type: 'object', properties: {...selection, card: cardArg}, required: ['gallery', 'card']},
       async call(args) {
-        const listing = where(args);
-        const {defaultLocale} = loadListing(listing);
-        const locale = typeof args.locale === 'string' ? args.locale : defaultLocale;
-        const result = await exportListing({listing, locales: [locale], gallery: String(args.gallery), card: typeof args.card === 'number' ? args.card : String(args.card), log: () => {}});
-        if (!result.ok || !result.cards.length) throw new Error(`Render failed: ${result.error || 'no such card'}`);
-        const card = result.cards[0];
-        return [await image(path.join(listing, card.file), 1400), text({file: card.file, notes: card.notes, layout: card.layout, warnings: result.warnings})];
+        if (args.card == null) throw new Error('Choose a card from describe_listing.');
+        const result = await preview({listing: where(args), gallery: String(args.gallery), card: args.card as number | string, locale: args.locale as string});
+        return [await image(result.images[0], 1400), text({...result.cards[0], warnings: result.warnings})];
       },
     },
     {
@@ -251,6 +299,36 @@ async function image(source: string | Buffer, maxSide: number): Promise<Content>
   } finally { await page.close(); }
 }
 
+// The same output contracts are advertised over stdio and in the CLI manifest.
+const outputs: Record<string, Record<string, string>> = {
+  get_docs: {topics: 'array', topic: 'string', content: 'string', query: 'string', matches: 'array'},
+  list_examples: {examples: 'array', themes: 'array'}, init_listing: {listing: 'string', created: 'array', kept: 'array', locales: 'array'},
+  describe_listing: {listing: 'string', galleries: 'object', locales: 'array', files: 'object'},
+  check: {ok: 'boolean', issues: 'array'}, review: {ready: 'boolean', changes: 'array', problems: 'array'},
+  explain_card: {card: 'object', captures: 'array', locale: 'string', index: 'integer'},
+  render_card: {file: 'string', notes: 'array', layout: 'object', warnings: 'array'},
+  export: {ok: 'boolean', cards: 'array', warnings: 'array'},
+  view_image: {images: 'integer'}, record_tour: {message: 'string'}, emulator_screen: {message: 'string'}, emulator_tap: {message: 'string'},
+};
+export function toolCatalog(tools = createTools()) {
+  return tools.map(({name, description, inputSchema}) => {
+    const fields = outputs[name] ?? {labels: 'array', results: 'array'};
+    const properties = Object.fromEntries(Object.entries(fields).map(([key, type]) => [key, type === 'array' ? {type, items: {}} : {type}]));
+    const readOnlyHint = !['export', 'init_listing', 'emulator_tap', 'record_tour'].includes(name);
+    return {name, description, inputSchema, outputSchema: {type: 'object', properties, required: name === 'get_docs' ? [] : Object.keys(fields)},
+      annotations: {readOnlyHint, destructiveHint: name === 'export' || name === 'emulator_tap', openWorldHint: name.startsWith('emulator_')}};
+  });
+}
+
+function response(result: Content[] | {content: Content[]; isError: true}) {
+  const blocks = Array.isArray(result) ? result : result.content;
+  const content = blocks.map(block => block.type === 'text' ? {type: block.type, text: block.text} : block);
+  if (!Array.isArray(result)) return {content, isError: true};
+  const data = blocks.findLast(block => block.type === 'text');
+  const structuredContent = !data ? {images: blocks.length} : typeof data.value === 'string' ? {message: data.value} : data.value;
+  return {content, structuredContent};
+}
+
 interface Request {jsonrpc: '2.0'; id?: number | string | null; method: string; params?: Record<string, unknown>}
 
 /** `mcp [--listing path]`: serve until stdin closes. */
@@ -276,17 +354,20 @@ export async function run(argv: string[]): Promise<number> {
     switch (request.method) {
       case 'initialize':
         reply({protocolVersion: PROTOCOL, capabilities: {tools: {}}, serverInfo: {name: 'screenshot-studio', version},
-          instructions: 'Make and check app store screenshots from real app captures. Start with describe_listing, edit theme.css / gallery.json / <locale>/copy.json, then check, render_card to see a card (its layout gives every box in card pixels), and view_image with the contactSheets path returned by describe_listing after export to judge the whole strip. To capture the app itself, emulator_screen shows the capture emulator and the labels a tour taps, and emulator_tap moves around the app.'});
+          instructions: 'Make and check app store screenshots from real app captures. Use get_docs and list_examples for discovery. Start with describe_listing or init_listing for a new project, edit theme.css / gallery.json / <locale>/copy.json, then check, render_card to see a card (its layout gives every box in card pixels), compare_card and preview_gallery before export. Only export writes rendered cards. To capture the app itself, emulator_screen shows the capture emulator and the labels a tour taps, and emulator_tap moves around the app.'});
         break;
       case 'notifications/initialized': case 'notifications/cancelled': break;
       case 'ping': reply({}); break;
-      case 'tools/list': reply({tools: tools.map(({name, description, inputSchema}) => ({name, description, inputSchema}))}); break;
+      case 'tools/list': reply({tools: toolCatalog(tools)}); break;
       case 'tools/call': {
         const tool = tools.find(t => t.name === request.params?.name);
         if (!tool) { fail(-32602, `Unknown tool ${String(request.params?.name)}`); break; }
         try {
-          const result = await tool.call((request.params?.arguments as Record<string, unknown>) || {});
-          reply(Array.isArray(result) ? {content: result} : result);
+          const args = request.params?.arguments ?? {};
+          const [error] = validate(args, tool.inputSchema);
+          if (error) throw new Error(`${tool.name} ${error.path} ${error.message}. Check the tool input schema.`);
+          const result = await tool.call(args as Record<string, unknown>);
+          reply(response(result));
         }
         catch (error) { reply({content: [text((error as Error).message)], isError: true}); }
         break;

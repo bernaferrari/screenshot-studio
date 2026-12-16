@@ -7,6 +7,7 @@
 // The editor (studio/index.html, studio/assets/) is built separately by `npm run build:ui`.
 import fs from 'node:fs';
 import path from 'node:path';
+import {guideBundle} from './guide-bundle.mjs';
 import {build} from 'rolldown';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -54,5 +55,7 @@ fs.cpSync(path.join(root, '.shapes-types'), declarations, {recursive: true});
 fs.copyFileSync(path.join(root, 'src/core/types.d.ts'), path.join(declarations, 'core/types.d.ts'));
 fs.writeFileSync(path.join(declarations, 'package.json'), JSON.stringify({type: 'commonjs'}));
 fs.cpSync(path.join(root, 'schemas'), path.join(out, 'schemas'), {recursive: true});
+
+fs.writeFileSync(path.join(out, 'llms-full.txt'), guideBundle());
 
 console.log(`studio/ built: ${fs.readdirSync(out).sort().join(', ')}`);

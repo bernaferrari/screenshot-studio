@@ -1,0 +1,45 @@
+---
+title: Quick start
+description: Turn your app screenshots into a gallery for Google Play or the App Store.
+---
+
+Working with Codex, Claude Code or Cursor? [Connect your agent and copy a starter prompt](/docs/agents/).
+
+## Try the demo
+
+With **Node.js 22.18 or newer** installed, run this in a terminal to explore a finished gallery in three languages.
+
+```sh
+npx screenshot-studio demo
+```
+
+<img src="/images/galleryfinal.webp" alt="The editor showing a row of finished screenshot cards" />
+
+## Use your own screenshots
+
+From your app’s root folder, put your images in `screenshots/`. Number them in display order, starting with `01-home.png`. Then run these commands to create your project and open the local editor.
+
+```sh
+npx screenshot-studio init --name "My App" --screenshots ./screenshots
+npx screenshot-studio studio --open
+```
+
+For the App Store, add `--platform ios` to the first command. If you need to take screenshots first, follow [Capture screens](/docs/capture/).
+
+In the editor, select the first card and replace the headline with a benefit your screenshot shows. Open the store preview to check that you can read it at thumbnail size.
+
+## Export your gallery
+
+Open a second terminal in the same folder. Check the project files, then render your cards.
+
+```sh
+npx screenshot-studio check
+npx screenshot-studio export
+```
+
+Open `store-listing/en-US/` to review the exported images. If you chose a different language, look in its locale folder instead.
+
+<Cards>
+  <Card title="Use the editor" href="/docs/editor/">Adjust framing, copy and card order.</Card>
+  <Card title="Languages and export" href="/docs/languages-and-export/">Prepare a gallery for each market.</Card>
+</Cards>

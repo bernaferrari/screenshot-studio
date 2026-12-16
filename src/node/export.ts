@@ -46,6 +46,8 @@ export interface ExportOptions {
   prune?: boolean;
   /** Render and inspect proposed changes without publishing. */
   dryRun?: boolean;
+  /** Receive the encoded card before dry-run staging is discarded. */
+  onCard?: (card: ExportedCard, image: Buffer) => void;
   /** How many cards render at once (default: up to 4, one per CPU). */
   jobs?: number;
   /** Progress lines (default: console.log). */
@@ -617,6 +619,7 @@ async function writeCards(run: Run, {locale, dir}: LocalePlan, gallery: GalleryP
     const notes = diagnostics.map(issue => issue.message);
     const card: ExportedCard = {locale, kind, index: i, feature: slide.feature, file: path.join(locale, file).split(path.sep).join('/'), width, height, bytes: bytes.length, notes, diagnostics, movedCallouts: locale === defaultLocale ? 0 : report.movedCallouts.length};
     run.cards.push({...card, layout: report.layout, ...(visualChange && {visualChange})});
+    run.options.onCard?.(run.cards[run.cards.length - 1], bytes);
     manifest.galleries[kind].push({...card, file, slide: i, sources: run.gallery.requiredRaws(slide).map(raw => `raw/${raw}`)});
     log(`${label}${notes.length ? `  (${notes.join('; ')})` : ''}`);
   }

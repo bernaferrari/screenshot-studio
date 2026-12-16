@@ -57,3 +57,21 @@ node docs/images/make.mts --editor
 ```
 
 Composes the README's images from the apps' own exports (`APPS=…`, the folder holding the apps; `~/Documents/android` by default). `--editor` also screenshots the editor and records `demo.gif` on a fresh `demo` project, with a temporary home and project list (ffmpeg makes the GIF).
+
+## Benchmark agent workflows
+
+After building, run `npm run benchmark:agents` for a reproducible check of the six tasks and their graders. It creates temporary projects from the bundled WiFi Weakspot captures, performs reference edits and prints a report path. This measures the tools and graders. To measure an agent, pass a command that reads a prompt on stdin and works in its current directory. For example, with a configured Codex CLI:
+
+```sh
+npm run benchmark:agents -- codex exec --skip-git-repo-check --sandbox workspace-write --json -
+```
+
+Each task starts a new process with a fresh app. Only the runner mode invokes an agent and uses its configured account. The runner has ten minutes per task. Compare reports from the same machine, model and settings. The six requests cover import, German copy, a hanging device, a magnified score, a broken capture reference and comparing three themes.
+
+The report records pass rate, elapsed time before grading, source edits and possible unrelated changes. Calls count CLI invocations in reference mode and completed tool events for Codex JSON output. A runner without event data gets a null count. Review the images linked in the report at thumbnail size. Score each dimension from 0 (fails) through 1 (needs work) to 2 (ready).
+
+- **Legibility** — Can you read each headline without zooming?
+- **Accuracy** — Does the copy match the real capture and requested language? Does the callout highlight the score?
+- **Composition** — Is the intended screen easy to see? Does the comparison use the requested themes in order?
+
+Visual scores stay empty until a reviewer fills them in. The automated checks verify current exports, capture hashes and task-specific conditions. A passing score alone cannot establish translation quality or visual taste. The report and workspaces stay together in the printed temporary directory for inspection.

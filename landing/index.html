@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Screenshot Studio — App Store and Google Play screenshots</title>
+    <meta
+      name="description"
+      content="Create App Store and Google Play screenshots from real iOS and Android captures. Edit layouts, check translations, and export locally for free."
+    />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="theme-color" content="#fafafc" />
+    <script>
+      // Resolve the first paint before loading the stylesheet.
+      (() => {
+        const key = "screenshot-studio-landing-theme";
+        const system = matchMedia("(prefers-color-scheme: dark)");
+        const root = document.documentElement;
+        const chrome = document.querySelector('meta[name="theme-color"]');
+        let choice;
+        try {
+          choice = localStorage.getItem(key);
+        } catch {}
+        function render() {
+          const dark =
+            choice === "dark" || (choice !== "light" && system.matches);
+          root.dataset.theme = dark ? "dark" : "light";
+          chrome.content = dark ? "#101119" : "#fafafc";
+          const button = document.getElementById("theme-toggle");
+          if (button) {
+            button.title = dark
+              ? "Switch to light mode"
+              : "Switch to dark mode";
+            button.setAttribute("aria-label", button.title);
+          }
+        }
+        render();
+        system.addEventListener("change", render);
+        window.addEventListener("storage", (event) => {
+          if (event.key !== key) return;
+          choice = event.newValue;
+          render();
+        });
+        document.addEventListener("DOMContentLoaded", () => {
+          render();
+          document
+            .getElementById("theme-toggle")
+            .addEventListener("click", () => {
+              choice = root.dataset.theme === "light" ? "dark" : "light";
+              render();
+              try {
+                localStorage.setItem(key, choice);
+              } catch {}
+            });
+        });
+      })();
+    </script>
+    <link rel="canonical" href="https://screenshot-studio-wheat.vercel.app/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Screenshot Studio" />
+    <meta property="og:locale" content="en_US" />
+    <meta
+      property="og:url"
+      content="https://screenshot-studio-wheat.vercel.app/"
+    />
+    <meta
+      property="og:title"
+      content="Screenshot Studio — App Store and Google Play screenshots"
+    />
+    <meta
+      property="og:description"
+      content="Turn real app screens into localized store screenshots. Preview themes, position devices, and export on your machine. Free and open source."
+    />
+    <meta
+      property="og:image"
+      content="https://screenshot-studio-wheat.vercel.app/images/screenshot-studio.jpg"
+    />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Screenshot Studio with five store screenshots for QuietGuard, WiFi Weakspot, Calcula, Keepout, and Wordkeep."
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Screenshot Studio — App Store and Google Play screenshots"
+    />
+    <meta
+      name="twitter:description"
+      content="Create localized store screenshots from real app captures. Edit and export locally with a free, open-source tool."
+    />
+    <meta
+      name="twitter:image"
+      content="https://screenshot-studio-wheat.vercel.app/images/screenshot-studio-x.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Screenshot Studio with five store screenshots for QuietGuard, WiFi Weakspot, Calcula, Keepout, and Wordkeep."
+    />
+
+    <link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://screenshot-studio-wheat.vercel.app/#website",
+            "name": "Screenshot Studio",
+            "url": "https://screenshot-studio-wheat.vercel.app/",
+            "inLanguage": "en",
+            "mainEntity": {
+              "@id": "https://screenshot-studio-wheat.vercel.app/#software"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://screenshot-studio-wheat.vercel.app/#software",
+            "name": "Screenshot Studio",
+            "description": "A local editor and command-line tool for creating, checking, and exporting localized App Store and Google Play screenshots.",
+            "url": "https://screenshot-studio-wheat.vercel.app/",
+            "applicationCategory": "DeveloperApplication",
+            "softwareRequirements": "Node.js 22.18 or later",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "license": "https://github.com/bernaferrari/screenshot-studio/blob/main/LICENSE",
+            "installUrl": "https://www.npmjs.com/package/screenshot-studio",
+            "sameAs": [
+              "https://github.com/bernaferrari/screenshot-studio",
+              "https://www.npmjs.com/package/screenshot-studio"
+            ],
+            "author": {
+              "@type": "Person",
+              "name": "Bernardo Ferrari",
+              "url": "https://github.com/bernaferrari"
+            },
+            "image": "https://screenshot-studio-wheat.vercel.app/images/screenshot-studio.jpg",
+            "logo": "https://screenshot-studio-wheat.vercel.app/icon-512.png",
+            "screenshot": [
+              "https://screenshot-studio-wheat.vercel.app/images/galleryfinal.webp",
+              "https://screenshot-studio-wheat.vercel.app/images/framing.webp"
+            ]
+          }
+        ]
+      }
+    </script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="preload" as="image" href="/images/01-every-key.webp" />
+    <script defer src="/site.js"></script>
+  </head>
+  <body>
+    <svg aria-hidden="true" width="0" height="0" style="position: absolute">
+      <defs>
+        <symbol id="copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="3" />
+          <path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24">
+          <path d="M5 19 19 5M6 5h13v13" />
+        </symbol>
+        <symbol id="check" viewBox="0 0 24 24">
+          <path d="m4 12 5 5L20 6" />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <nav aria-label="Main">
+        <a href="/" class="brand"
+          ><img alt="" src="icon.svg" width="34" height="34" />Screenshot
+          Studio</a
+        >
+        <a class="secondary" href="#examples">Examples</a>
+        <a class="secondary" href="/docs/agents/">For AI agents</a>
+        <a href="/docs/">Docs</a>
+        <div class="nav-actions">
+          <a
+            class="git"
+            href="https://github.com/bernaferrari/screenshot-studio"
+            aria-label="GitHub repository"
+            title="GitHub"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+              />
+            </svg>
+          </a>
+          <button
+            id="theme-toggle"
+            type="button"
+            aria-label="Toggle color theme"
+          >
+            <svg class="moon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z" />
+            </svg>
+            <svg class="sun" aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+              />
+            </svg>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <h1>App screenshots,<br /><em>ready for the store.</em></h1>
+          <p>
+            Turn real app screens into polished screenshots for the App Store
+            and Google Play, in every language you ship.
+          </p>
+          <div class="actions">
+            <button class="cmd" type="button" aria-label="Copy demo command">
+              <code>npx screenshot-studio demo</code
+              ><svg aria-hidden="true"><use href="#copy" /></svg>
+            </button>
+            <a class="guide" href="#start"
+              >Get started <span aria-hidden="true">↓</span></a
+            >
+          </div>
+        </div>
+        <div
+          class="fan"
+          aria-label="Store screenshots made with Screenshot Studio"
+        >
+          <img
+            alt="QuietGuard, a private firewall for Android"
+            src="images/QuietGuard.webp"
+          />
+          <img
+            alt="WiFi Weakspot in the Aurora theme"
+            src="images/aurora-01-home.webp"
+          />
+          <img
+            alt="Calcula showing a flickable calculator key"
+            src="images/01-every-key.webp"
+            fetchpriority="high"
+          />
+          <img
+            alt="Keepout showing firewall protection"
+            src="images/Keepout.webp"
+          />
+          <img
+            alt="Wordkeep displaying a collection of plain text notes"
+            src="images/Wordkeep.webp"
+          />
+        </div>
+      </section>
+      <section class="showcase wrap" id="examples">
+        <div class="description">
+          <small>01 / Themes</small>
+          <h2>Same app.<br />Different look.</h2>
+          <p>
+            Try three themes on the same WiFi Weakspot screens. Start with one
+            you like, then use CSS to match your app’s colors, type, and layout.
+          </p>
+          <div
+            class="switch"
+            role="group"
+            aria-label="Example theme"
+            data-set="theme"
+          >
+            <button aria-pressed="true" data-option="aurora">Aurora</button>
+            <button aria-pressed="false" data-option="paper">Paper</button>
+            <button aria-pressed="false" data-option="porcelain">
+              Porcelain
+            </button>
+          </div>
+        </div>
+        <div class="samples" id="theme" aria-live="polite">
+          <img
+            src="images/aurora-01-home.webp"
+            alt="WiFi Weakspot home screen in Aurora"
+            loading="lazy"
+          />
+          <img
+            src="images/aurora-02-coverage.webp"
+            alt="Coverage screen in Aurora"
+            loading="lazy"
+          />
+          <img
+            src="images/aurora-03-channels.webp"
+            alt="Channels screen in Aurora"
+            loading="lazy"
+          />
+        </div>
+      </section>
+      <section class="showcase locales wrap">
+        <div class="description">
+          <small>02 / Languages</small>
+          <h2>One layout for<br />every language.</h2>
+          <p>
+            Pair translated headlines with local captures. Check text fit, spot
+            missing translations, and see which screenshots still use the
+            reference language.
+          </p>
+          <div
+            class="switch"
+            role="group"
+            aria-label="Example language"
+            data-set="language"
+          >
+            <button aria-pressed="true" data-option="ja-JP" lang="ja">
+              日本語
+            </button>
+            <button aria-pressed="false" data-option="de-DE" lang="de">
+              Deutsch
+            </button>
+            <button aria-pressed="false" data-option="zh-CN" lang="zh">
+              中文
+            </button>
+          </div>
+        </div>
+        <div class="language" id="language" aria-live="polite">
+          <img
+            src="images/02-graph.webp"
+            alt="Calcula in English"
+            loading="lazy"
+          /><img
+            src="images/ja-JP.webp"
+            alt="Calcula in Japanese"
+            loading="lazy"
+          />
+        </div>
+      </section>
+      <section class="editor wrap" id="editor">
+        <small>03 / Local editor</small>
+        <h2>See the whole set.</h2>
+        <p>
+          Check how the cards read together, then zoom in on one. Drag a device
+          into place or type an exact position. Your changes save to the project
+          files.
+        </p>
+        <div
+          class="switch"
+          role="group"
+          aria-label="Editor screenshot"
+          data-set="studio"
+        >
+          <button aria-pressed="true" data-option="galleryfinal">
+            Gallery
+          </button>
+          <button aria-pressed="false" data-option="framing">
+            Device framing
+          </button>
+        </div>
+        <div id="studio" aria-live="polite">
+          <img
+            loading="lazy"
+            width="1280"
+            height="900"
+            src="images/galleryfinal.webp"
+            alt="Calcula gallery in the Screenshot Studio editor"
+          />
+        </div>
+      </section>
+      <section class="start" id="start">
+        <div class="wrap">
+          <small>04 / Quick start</small>
+          <h2>Run it locally.</h2>
+          <p>
+            Use Node.js 22.18 or later. The demo opens a sample project with
+            real captures. Your files stay on your machine.
+          </p>
+          <div class="recipe">
+            <h3>Explore the demo</h3>
+            <button class="cmd" aria-label="Copy demo command">
+              <code>npx screenshot-studio demo</code
+              ><svg aria-hidden="true"><use href="#copy" /></svg>
+            </button>
+            <h3>Start with your screenshots</h3>
+            <p>
+              From your project folder, point the first command at your
+              screenshots. Open the editor to write headlines and position
+              devices, then export your cards.
+            </p>
+            <button class="cmd" aria-label="Copy project setup command">
+              <code>npx screenshot-studio init --screenshots ./screenshots</code
+              ><svg aria-hidden="true"><use href="#copy" /></svg>
+            </button>
+            <button class="cmd" aria-label="Copy editor command">
+              <code>npx screenshot-studio studio --open</code
+              ><svg aria-hidden="true"><use href="#copy" /></svg>
+            </button>
+            <button class="cmd" aria-label="Copy export command">
+              <code>npx screenshot-studio export</code
+              ><svg aria-hidden="true"><use href="#copy" /></svg>
+            </button>
+          </div>
+          <a class="guide" href="/docs/agents/"
+            >Use with Codex or Claude
+            <svg aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a href="/" class="brand"
+        ><img alt="" src="icon.svg" width="28" height="28" />Screenshot
+        Studio</a
+      ><a href="https://www.npmjs.com/package/screenshot-studio">npm</a
+      ><a href="https://github.com/bernaferrari/screenshot-studio">GitHub</a
+      ><a
+        href="https://github.com/bernaferrari/screenshot-studio/blob/main/LICENSE"
+        >MIT License</a
+      >
+    </footer>
+    <div id="notice" role="status"></div>
+  </body>
+</html>

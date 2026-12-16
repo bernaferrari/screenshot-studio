@@ -20,6 +20,19 @@ const DEVICE: [string, string][] = [
 ];
 
 export const HELP: Record<string, CommandHelp> = {
+  manifest: {summary: 'Discover commands, arguments, MCP schemas and installed guides', usage: '[--json]', options: [['--json', 'Print the machine-readable catalog']]},
+  docs: {summary: 'Read installed guides or a section, e.g. themes/shaders', usage: '[topic] [--json]', options: [['[topic]', 'Guide, guide/section, skill or full'], ['--json', 'Return structured documentation']]},
+  search: {summary: 'Find matching guides and examples', usage: '<query> [--json]', options: [['<query>', 'Words to search for'], ['--json', 'Return ranked matches']]},
+  examples: {summary: 'Browse working configurations and render a demo reference', usage: '[name] [--out reference.jpg] [--json]', options: [['[name]', 'Example to inspect'], ['--out <file.jpg>', 'Render this example with the bundled demo'], ['--json', 'Return structured examples']]},
+  skill: {summary: 'Read the agent skill or install it before project setup', usage: '[--install <app>]', options: [['--install <app>', 'Install or refresh the skill for Claude Code and Codex']]},
+  explore: {
+    summary: 'Preview a gallery, compare a card or try layouts and themes without publishing',
+    usage: '[--gallery phone] [--card home] [--locale de-DE] [--layouts all | --themes all | --compare] [--out preview.jpg] [--json]',
+    listing: true,
+    options: [['--gallery <name>', 'Defaults to phone or the first gallery'], ['--card <feature|index>', 'Defaults to the first card for variants and comparisons, all for a gallery'],
+      ['--locale <locale>', 'Defaults to the reference language'], ['--layouts <list>', 'Comma-separated layouts or all'], ['--themes <list>', 'Comma-separated themes or all'],
+      ['--compare', 'Show the last export beside the current card'], ['--out <file.jpg>', 'New JPEG outside the listing (default in a temporary folder)'], ['--json', 'Return image path and diagnostics'], LISTING],
+  },
   init: {
     summary: 'Set up Screenshot Studio in an app (or from a folder of screenshots)',
     usage: '[app] [--name "My App"] [--screenshots ./folder] [--package com.example.app] [--platform ios] [--theme starter] [--locales en-US,de-DE]',
