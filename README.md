@@ -14,7 +14,7 @@
 
 **Turn real app screens into App Store and Google Play screenshots.** You or your coding agent can design one layout, reuse it across languages, and check every export for clipped devices, low contrast and text that doesn’t fit.
 
-Try the three-language demo locally with Node.js 22.18 or later. No app or emulator required.
+Open the WiFi Weakspot demo locally with Node.js 22.18 or later. No app or emulator required.
 
 ```sh
 npx screenshot-studio demo
@@ -27,7 +27,7 @@ npx screenshot-studio demo
   </picture>
 </p>
 
-Screenshot Studio pairs each headline with a localized capture, so the language matches inside the phone too.
+For Calcula, Screenshot Studio pairs each translated headline with a matching app capture. Notice the Japanese labels inside the phone.
 
 ## Start with your own screenshots
 
@@ -51,7 +51,9 @@ npx screenshot-studio init --name "My App" \
 npx screenshot-studio studio --open
 ```
 
-Edit the first headline and select **Position device**. Drag the phone to move it or a corner to resize it. Use **Compare** to see your changes beside the saved layout.
+1. Click the first card, edit its headline and select **Save words**.
+2. Choose **Position device**. Drag the phone to move it or a corner to resize it.
+3. Use **Compare** to see both layouts side by side, then select **Save position**.
 
 <p align="center">
   <picture>
@@ -60,7 +62,7 @@ Edit the first headline and select **Position device**. Drag the phone to move i
   </picture>
 </p>
 
-Check **Store preview** at thumbnail size. In a second terminal, run the following commands to validate the project and export the cards.
+Open **Store preview** to check that the headlines are readable at thumbnail size. In a second terminal, validate the project and export the cards.
 
 ```sh
 npx screenshot-studio check
