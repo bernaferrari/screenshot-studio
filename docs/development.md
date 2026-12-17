@@ -15,7 +15,10 @@ Working on the studio itself. Agents changing it: read `AGENTS.md` too.
 | `themes/`, `templates/` | What `init` copies into a new app |
 | `skills/store-screenshots/` | The skill `init` installs in an app ([Agents](agents.md)) |
 | `studio/` | **Built output**: what the package ships and serves to each app. Never edit it by hand. |
-| `docs/` | These guides; `docs/images/make.mts` rebuilds the README images |
+| `docs/` | Guides, brand files and rendered images |
+| `scripts/` | Build tools, benchmarks and artwork generators |
+| `landing/`, `docs-site/` | The landing page and the combined website build |
+| `promo/` | Promo video and source artwork |
 
 ## Build and test
 
@@ -52,11 +55,18 @@ It is built from the official shadcn/ui components (`ui/src/components/ui/`, set
 
 ## README images
 
-```sh
-node docs/images/make.mts --editor
-```
+Run `npm run build` first. From the repository root, choose the artwork to regenerate.
 
-Composes the README's images from the apps' own exports (`APPS=…`, the folder holding the apps; `~/Documents/android` by default). `--editor` also screenshots the editor and records `demo.gif` on a fresh `demo` project, with a temporary home and project list (ffmpeg makes the GIF).
+| Command | Output |
+| --- | --- |
+| `node scripts/landing-art.mts` | Site icons, Open Graph and X previews, and both README covers from the landing page cards |
+| `node scripts/readme-art.mts framing` | Light and dark screenshots of the demo’s device positioning dialog |
+| `node scripts/readme-art.mts themes depth` | Theme and 3D comparisons from the bundled demo |
+| `node scripts/readme-art.mts before-after` | Calcula localization comparison from `promo/art/` |
+| `node scripts/readme-art.mts callouts readme-art` | Magnified UI details and README artwork from real app projects |
+| `node scripts/readme-art.mts --editor` | Guide screenshots and the theme animation (requires ffmpeg) |
+
+Only `callouts` and `readme-art` need external projects. Set `APPS` to the directory containing Calcula, WiFiWeakspot, Wordkeep and Lumina. It defaults to `~/Documents/android`. The editor captures use a temporary home and project list. To regenerate the covers without the site icons, run `node scripts/readme-art.mts hero`.
 
 ## Benchmark agent workflows
 

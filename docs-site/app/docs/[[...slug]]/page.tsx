@@ -23,13 +23,33 @@ export async function generateMetadata(props: Props) {
   const title = page.data.title + " · Screenshot Studio Docs";
   const description = page.data.description;
   const url = page.url + "/";
-  const images = ["/images/screenshot-studio.jpg"];
+  const alt =
+    "Screenshot Studio with five store screenshots for QuietGuard, WiFi Weakspot, Calcula, Keepout, and Wordkeep.";
   return {
     title,
     description,
     alternates: { canonical: url },
-    openGraph: { title, description, url, images, type: "article" },
-    twitter: { card: "summary_large_image", title, description, images },
+    openGraph: {
+      title,
+      description,
+      url,
+      type: "article",
+      siteName: "Screenshot Studio",
+      images: [
+        {
+          url: "/images/screenshot-studio.jpg?v=2",
+          width: 1200,
+          height: 630,
+          alt,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [{ url: "/images/screenshot-studio-x.jpg?v=2", alt }],
+    },
   };
 }
 

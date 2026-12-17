@@ -60,6 +60,9 @@ for (const file of [
 ]) {
   await cp("../landing/" + file, "public/" + file, { recursive: true });
 }
+// Preserve previously shared image URLs without tracking duplicate files.
+await cp("../docs/images/hero.jpg", "public/images/share.jpg");
+await cp("../landing/images/gallery.webp", "public/images/galleryfinal.webp");
 const index = await readFile("../llms.txt", "utf8");
 await writeFile("public/llms.txt", index
   .replaceAll("](studio/llms-full.txt)", "](/llms-full.txt)")
@@ -110,7 +113,7 @@ await writeFile(
     routes
       .map(
         (route) =>
-          "<url><loc>https://screenshot-studio-wheat.vercel.app" +
+          "<url><loc>https://screenshot-studio-free.vercel.app" +
           route +
           "</loc></url>",
       )

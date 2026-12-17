@@ -2,7 +2,7 @@ import "./global.css";
 import { RootProvider } from "fumadocs-ui/provider/next";
 
 export const metadata = {
-  metadataBase: new URL("https://screenshot-studio-wheat.vercel.app"),
+  metadataBase: new URL("https://screenshot-studio-free.vercel.app"),
   icons: { icon: "/icon.svg", apple: "/icon-180.png" },
 };
 

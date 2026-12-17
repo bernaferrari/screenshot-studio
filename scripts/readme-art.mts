@@ -1,15 +1,16 @@
-// The README's art. From the real exported cards of the apps that use the studio: hero.jpg, before-after.jpg,
-// themes.jpg, depth.jpg, callouts.jpg and readme-art.jpg. With --editor, from the editor open on a fresh `demo` project: editor-store.jpg and
+// Light and dark README images from the landing cards, the demo and real app exports.
+// Use framing for the demo dialog. With --editor, capture editor-store.jpg and
 // editor-languages.jpg (for docs/editor.md) and demo.gif, the cards re-rendering live as the theme changes on disk (ffmpeg makes the GIF).
-//   node docs/images/make.mts [hero before-after …] [--editor]   (APPS=~/Documents/android: the apps whose cards it shows)
+//   node scripts/readme-art.mts [hero before-after …] [--editor]   (APPS=~/Documents/android: the apps whose cards it shows)
 // Run `npm run build` first. The editor runs on a temporary home and project list; yours are left alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync, spawn, spawnSync} from 'node:child_process';
+import {renderCovers} from './share-art.mts';
 import {chromium} from 'playwright';
 
-const root = path.resolve(import.meta.dirname, '..', '..');
+const root = path.resolve(import.meta.dirname, '..');
 const studio = path.join(root, 'studio/studio.cjs');
 const apps = process.env.APPS || path.join(os.homedir(), 'Documents', 'android');
 const out = path.join(root, 'docs', 'images');
@@ -17,62 +18,42 @@ const listing = app => path.join(apps, app, 'store-listing');
 const image = file => `data:image/${file.endsWith('.png') ? 'png' : 'jpeg'};base64,${fs.readFileSync(file).toString('base64')}`;
 
 const page = `*{box-sizing:border-box;margin:0}
-body{background:#f3f4f7;color:#15172b;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;position:relative;overflow:hidden}
-.card{position:absolute;border-radius:28px;box-shadow:0 0 0 1px #15172b10,0 40px 90px -30px #15172b70}`;
+body{background:#fafafc;color:#16172a;font-family:system-ui,sans-serif;position:relative;overflow:hidden}
+@media(prefers-color-scheme:dark){body{background:#101119;color:#f5f5fb}}
+.card{display:block;width:100%;border-radius:28px;box-shadow:0 0 0 2px #70759d25,0 22px 54px -25px #171b533b}
+.strip{display:flex;justify-content:space-between;padding:54px 64px 0}
+figcaption{font-size:44px;font-weight:620;letter-spacing:-.025em;margin-bottom:26px}
+.art{position:absolute}`;
 
-async function shoot(browser, html, width, height, file) {
+async function shoot(browser, html, width, height, name) {
   const tab = await browser.newPage({viewport: {width, height}});
   await tab.setContent(`<!doctype html><meta charset=utf-8><style>${page}body{width:${width}px;height:${height}px}</style>${html}`);
   await tab.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
-  await tab.screenshot({path: path.join(out, file), type: 'jpeg', quality: 86});
+  for (const colorScheme of ['light', 'dark']) {
+    await tab.emulateMedia({colorScheme});
+    const file = name + (colorScheme === 'dark' ? '-dark.jpg' : '.jpg');
+    await tab.screenshot({path: path.join(out, file), type: 'jpeg', quality: 90});
+    console.log(`docs/images/${file}`);
+  }
   await tab.close();
-  console.log(`docs/images/${file}`);
 }
 
-/** Apps' first Play cards, large, in a gentle arc running off the sides and the bottom, under the name. */
-function hero() {
-  // Five apps, each its own color, with a gap between them so every headline reads whole; the edges get headlines
-  // that sit clear of the cut (QuietGuard's is centered).
-  const cards = [
-    ['QuietGuard', 'en-US/phone/phone-01-home.jpg'], ['WiFiWeakspot', 'en-US/screenshots/v10-01-channels.jpg'], ['Keepout', 'en-US/phone/phone-01-home.jpg'],
-    ['Calcula', 'en-US/phone/phone-01-every-key.jpg'], ['Wordkeep', 'en-US/phone/01-home.jpg'],
-  ];
-  const W = 2400, width = 470;
-  const fan = cards.map(([app, file], i) => {
-    const d = i - 2;
-    const style = `left:${W / 2 + d * 500 - width / 2}px;top:${468 + d * d * 26}px;width:${width}px;transform:rotate(${d * 2}deg);z-index:${10 - Math.abs(d)}`;
-    return `<img class="card" style="${style}" src="${image(path.join(listing(app), file))}">`;
-  }).join('');
-  // The name beside the studio's icon (docs/brand/).
-  return [`<h1 style="position:absolute;top:84px;width:100%;display:flex;justify-content:center;align-items:center;gap:44px;font-size:156px;font-weight:800;letter-spacing:-.04em"><img src="${image(path.join(root, 'docs/brand/icon.png'))}" style="width:168px;height:168px;filter:drop-shadow(0 18px 30px #3341c440)">Screenshot Studio</h1>
-<p style="position:absolute;top:286px;width:100%;text-align:center;font-size:56px;color:#5b5f73;letter-spacing:-.01em">Real app screens in. Store and README art out.</p>${fan}`, W, 1186];
+// Leave the same gutter around each set. A short canvas crops all cards at one baseline.
+function strip(cards, width, height) {
+  const figures = cards.map(([src, label]) => `<figure style="width:${width}px">
+    ${label ? `<figcaption>${label}</figcaption>` : ''}
+    <img class="card" src="${src}">
+  </figure>`);
+  return [`<div class="strip">${figures.join('')}</div>`, 2400, height];
 }
 
-/**
- * The finished set leads: three headline-first cards, large. Before them, small, the plain captures they came from;
- * under them the same first card in three more languages, each from that language's own screens.
- */
 function beforeAfter() {
-  // Calcula's README showcase: its first three scenes in one palette, on one warm family of blocks.
-  const app = listing('Calcula');
-  const raws = ['01-every-key', '10-graph-amber', '11-convert-amber'].map(n => image(path.join(app, 'en-US/raw/phone', `${n}.png`)));
-  const cards = ['01-every-key', '02-graph', '03-convert'].map(n => image(path.join(app, 'en-US/showcase', `${n}.jpg`)));
-  const langs = [['de-DE', 'Deutsch'], ['zh-CN', '中文'], ['ja-JP', '日本語']]
-    .map(([locale, name]) => [image(path.join(app, locale, 'showcase/02-graph.jpg')), name]);
-  const W = 2400, H = 1420, cardW = 470, gap = 26, left = W - 80 - 3 * cardW - 2 * gap;
-  // A loose pile of plain screenshots, as they come off the device.
-  const raw = (src, i) => `<img src="${src}" style="position:absolute;left:${86 + i * 168}px;top:${300 + [10, 0, 26][i]}px;width:236px;border-radius:16px;transform:rotate(${[-6, 1, 7][i]}deg);box-shadow:0 0 0 1px #15172b1c,0 18px 40px -18px #15172b70">`;
-  const card = (src, i) => `<img class="card" src="${src}" style="left:${left + i * (cardW + gap)}px;top:190px;width:${cardW}px;border-radius:30px">`;
-  // The languages run off the bottom: their headlines and the top of the app are the point.
-  const lang = ([src, name], i) => `<p style="position:absolute;left:${left + i * (cardW + gap)}px;top:1092px;font-size:30px;font-weight:650;color:#5b5f73">${name}</p>
-<img class="card" src="${src}" style="left:${left + i * (cardW + gap)}px;top:1146px;width:${cardW}px;border-radius:30px">`;
-  const label = (x, bold, text) => `<p style="position:absolute;left:${x}px;top:110px;font-size:36px;font-weight:600;color:#5b5f73"><b style="color:#15172b;font-weight:750">${bold}</b> ${text}</p>`;
-  return [`${label(80, 'Before:', 'your screenshots')}${label(left, 'After:', 'a Google Play set, checked')}
-${raws.map(raw).join('')}${cards.map(card).join('')}
-<svg style="position:absolute;left:${left - 150}px;top:520px" width="110" height="60" viewBox="0 0 110 60"><path d="M6 30H96M74 8l26 22-26 22" fill="none" stroke="#4150d0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-<p style="position:absolute;left:80px;top:880px;font-size:54px;font-weight:780;letter-spacing:-.03em;line-height:1.08">The same set in<br>every language,<br><span style="color:#4150d0">the app's own<br>screens too.</span></p>
-<p style="position:absolute;left:80px;top:1150px;width:${left - 230}px;font-size:30px;line-height:1.38;color:#5b5f73">Captured in each language, laid out by one theme, every card checked: copy that doesn't fit, devices off the card, store limits.</p>
-${langs.map(lang).join('')}`, W, H];
+  const art = file => image(path.join(root, 'promo/art', file));
+  const raw = art('10-graph-amber.png');
+  const cards = [['02-graph.jpg', 'English'], ['de-DE.jpg', 'Deutsch'], ['ja-JP.jpg', '日本語']]
+    .map(([file, label]) => [art(file), label]);
+  const [html, width, height] = strip([[raw, 'Original'], ...cards], 526, 1128);
+  return [`<style>figure:first-child img{width:432px;margin:auto}figure:first-child figcaption{text-align:center}</style>${html}`, width, height];
 }
 
 /** The demo's text card in each theme, side by side, labelled, all cut by the stage at one line. */
@@ -85,10 +66,7 @@ function themes() {
     return image(path.join(work, theme, 'store-listing/en-US/phone/01-home.jpg'));
   });
   fs.rmSync(work, {recursive: true, force: true});
-  const html = names.map((name, i) => `<p style="position:absolute;left:${48 + i * 392}px;top:44px;font-size:36px;font-weight:650;letter-spacing:-.01em">${name}</p>
-<img class="card" src="${cards[i]}" style="left:${48 + i * 392}px;top:112px;width:360px;border-radius:24px">`).join('');
-  // Just under the first block of the app's screen, the same line on every card.
-  return [html, 2400, 552];
+  return strip(names.map((name, i) => [cards[i], name]), 350, 618);
 }
 
 /** The demo with --3d: its cards as real 3D phones, tilted, in porcelain, cut by the stage under their headlines. */
@@ -98,7 +76,7 @@ function depth() {
   if (run.status !== 0) throw new Error(`demo --3d failed:\n${run.stdout}${run.stderr}`);
   const cards = ['02-coverage', '01-home', '03-channels'].map(n => image(path.join(work, 'd/store-listing/en-US/phone', `${n}.jpg`)));
   fs.rmSync(work, {recursive: true, force: true});
-  return [cards.map((src, i) => `<img class="card" src="${src}" style="left:${120 + i * 740}px;top:70px;width:680px;border-radius:32px">`).join(''), 2400, 880];
+  return strip(cards.map(src => [src]), 730, 1030);
 }
 
 /**
@@ -126,26 +104,22 @@ function callouts() {
   if (run.status !== 0) throw new Error(`callout export failed:\n${run.stdout}${run.stderr}`);
   const cards = locales.map(([locale, name]) => [image(path.join(at, locale, 'phone/01-home.jpg')), name]);
   fs.rmSync(work, {recursive: true, force: true});
-  const html = `<p style="position:absolute;left:80px;top:300px;width:760px;font-size:76px;font-weight:780;letter-spacing:-.035em;line-height:1.05">Lift out what<br><span style="color:#4150d0">matters.</span></p>
-<p style="position:absolute;left:80px;top:500px;width:720px;font-size:36px;line-height:1.38;color:#5b5f73">Pick a UI element from the capture's accessibility tree. The callout lifts it out, magnified, and follows it into every language, wherever the translation moves it.</p>
-${cards.map(([src, name], i) => `<p style="position:absolute;left:${900 + i * 500}px;top:56px;font-size:32px;font-weight:650;color:#5b5f73">${name}</p>
-<img class="card" src="${src}" style="left:${900 + i * 500}px;top:120px;width:460px;border-radius:26px">`).join('')}`;
-  return [html, 2400, 905];
+  return strip(cards, 730, 1230);
 }
 
 /** README art from four apps, two by two: each app's own README image, whole. */
 function readmeArt() {
   const tiles = [['Calcula', 'tools.jpg'], ['WiFiWeakspot', 'tools.jpg'], ['Wordkeep', 'hero.jpg'], ['Lumina', 'hero.jpg']];
   const width = 1120, height = Math.round(width * 1260 / 2400);
-  const html = tiles.map(([app, file], i) => `<img class="card" src="${image(path.join(listing(app), 'en-US/readme', file))}" style="left:${60 + (i % 2) * (width + 40)}px;top:${60 + Math.floor(i / 2) * (height + 40)}px;width:${width}px;height:${height}px;object-fit:cover;border-radius:24px">`).join('');
+  const html = tiles.map(([app, file], i) => `<img class="card art" src="${image(path.join(listing(app), 'en-US/readme', file))}" style="left:${60 + (i % 2) * (width + 40)}px;top:${60 + Math.floor(i / 2) * (height + 40)}px;width:${width}px;height:${height}px;object-fit:cover;border-radius:24px">`).join('');
   return [html, 2400, 60 * 2 + height * 2 + 40];
 }
 
 /** The editor on a fresh demo, shown as ~/code/WiFiWeakspot: its store preview, its languages, and the live GIF. */
-async function editor(browser) {
+async function editor(browser, framingOnly = false) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'readme-editor-')), code = path.join(home, 'code');
   fs.mkdirSync(code);
-  spawnSync(process.execPath, [studio, 'demo', 'WiFiWeakspot', '--no-open'], {cwd: code});
+  execFileSync(process.execPath, [studio, 'demo', 'WiFiWeakspot', '--no-open'], {cwd: code});
   const project = path.join(code, 'WiFiWeakspot'), listing = path.join(project, 'store-listing');
   const port = 8790 + Math.floor(Math.random() * 100);
   const server = spawn(process.execPath, [studio, 'studio', String(port), '--registry', path.join(home, 'projects.json')], {cwd: project, env: {...process.env, HOME: home}});
@@ -154,8 +128,25 @@ async function editor(browser) {
     const open = async page => {
       await page.goto(`http://127.0.0.1:${port}/`, {waitUntil: 'networkidle'});
       await page.getByText('Open studio').first().click();
-      await page.waitForTimeout(4000);
+      await page.getByRole('button', {name: /^Inspect /}).first().waitFor();
     };
+    if (framingOnly) {
+      const tab = await browser.newPage({viewport: {width: 1152, height: 768}, deviceScaleFactor: 2, locale: 'en-US', reducedMotion: 'reduce'});
+      await open(tab);
+      await tab.getByRole('button', {name: /^Inspect /}).first().click();
+      await tab.getByRole('button', {name: 'Position device', exact: true}).click();
+      const dialog = tab.getByRole('dialog', {name: 'Position device'});
+      await tab.waitForFunction(() => document.querySelector('[role=dialog] iframe[title="New composition"]')?.contentDocument?.documentElement?.dataset.ready);
+      await dialog.locator('[data-resize="top-left"]').hover();
+      for (const colorScheme of ['light', 'dark']) {
+        await tab.emulateMedia({colorScheme});
+        await tab.locator('html.' + colorScheme).waitFor();
+        const file = colorScheme === 'dark' ? 'framing-dark.jpg' : 'framing.jpg';
+        await dialog.screenshot({path: path.join(out, file), quality: 92, animations: 'disabled'});
+      }
+      await tab.close();
+      return;
+    }
     // Stills at 2x, each cropped to its one point: the Play page, and the languages table.
     const still = await browser.newPage({viewport: {width: 1440, height: 1100}, deviceScaleFactor: 2});
     await open(still);
@@ -221,9 +212,12 @@ async function editor(browser) {
 
 // Names (hero, before-after…) make only those images; none makes them all, or with --editor only the editor's.
 const wanted = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
-const images = {'hero': hero, 'before-after': beforeAfter, 'themes': themes, 'depth': depth, 'callouts': callouts, 'readme-art': readmeArt};
+const images = {'before-after': beforeAfter, 'themes': themes, 'depth': depth, 'callouts': callouts, 'readme-art': readmeArt};
+const selected = name => wanted.length ? wanted.includes(name) : !process.argv.includes('--editor');
 const browser = await chromium.launch();
 try {
-  for (const [name, make] of Object.entries(images)) if (wanted.length ? wanted.includes(name) : !process.argv.includes('--editor')) await shoot(browser, ...make(), `${name}.jpg`);
+  if (selected('hero')) await renderCovers(browser);
+  for (const [name, make] of Object.entries(images)) if (selected(name)) await shoot(browser, ...make(), name);
+  if (selected('framing')) await editor(browser, true);
   if (process.argv.includes('--editor')) await editor(browser);
 } finally { await browser.close(); }

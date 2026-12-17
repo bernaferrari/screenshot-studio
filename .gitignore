@@ -3,3 +3,7 @@ node_modules/
 .DS_Store
 studio/
 .shapes-types/
+
+# Local editor launch settings and chat attachments
+/.claude/
+/.codex-attachments/
