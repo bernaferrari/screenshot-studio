@@ -23,11 +23,11 @@ npx screenshot-studio demo
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/before-after-dark.jpg">
-    <img src="docs/images/before-after.jpg" width="100%" alt="Calcula’s original graph screen beside finished store screenshots in English, German and Japanese.">
+    <img src="docs/images/before-after.jpg" width="100%" alt="Calcula’s “Watch it take shape” headline in English, German, Japanese and Chinese. An arrow connects the Japanese translation to the finished store screenshot.">
   </picture>
 </p>
 
-Calcula’s original screen is on the left. The three store cards share one layout, with a translated headline and a real app capture in each language.
+Screenshot Studio pairs each headline with a localized capture, so the language matches inside the phone too.
 
 ## Start with your own screenshots
 

@@ -47,13 +47,44 @@ function strip(cards, width, height) {
   return [`<div class="strip">${figures.join('')}</div>`, 2400, height];
 }
 
+// Show the source headlines beside one finished card so the translation stays
+// legible at README width. The Japanese row lines up with the start of the curve.
 function beforeAfter() {
-  const art = file => image(path.join(root, 'promo/art', file));
-  const raw = art('10-graph-amber.png');
-  const cards = [['02-graph.jpg', 'English'], ['de-DE.jpg', 'Deutsch'], ['ja-JP.jpg', '日本語']]
-    .map(([file, label]) => [art(file), label]);
-  const [html, width, height] = strip([[raw, 'Original'], ...cards], 526, 1128);
-  return [`<style>figure:first-child img{width:432px;margin:auto}figure:first-child figcaption{text-align:center}</style>${html}`, width, height];
+  const headlines = [
+    ['en', 'Watch it take shape.'],
+    ['de', 'Sieh die Kurve entstehen.'],
+    ['ja', '曲線が見えてくる。'],
+    ['zh', '让曲线呈现眼前。'],
+  ];
+  const rows = headlines.map(([lang, text]) =>
+    `<li lang="${lang}"><b>${lang}</b>${text}</li>`).join('');
+  const card = image(path.join(root, 'promo/art/ja-JP.jpg'));
+  const html = `<style>
+    body{--accent:#4653cc;--muted:#4a4e68;--tag:#e3e6ff;--wash:#dce0ff;
+      background-image:linear-gradient(110deg,transparent 32%,var(--wash))}
+    @media(prefers-color-scheme:dark){
+      body{--accent:#adb5ff;--muted:#c3c6db;--tag:#272b49;--wash:#292e5a}
+    }
+    h1{position:absolute;left:116px;top:98px;font:710 102px/1.1 system-ui;letter-spacing:-.045em}
+    em{margin-left:20px;font:italic 1em Georgia,serif;color:var(--accent)}
+    ul{position:absolute;left:124px;top:310px;padding:0}
+    li{display:flex;align-items:center;gap:44px;height:160px;color:var(--muted);
+      font-size:74px;font-weight:550;letter-spacing:-.028em}
+    b{display:grid;place-items:center;width:100px;height:76px;border-radius:18px;
+      text-transform:uppercase;font:650 41px system-ui;letter-spacing:.025em;background:var(--tag);color:var(--accent)}
+    li[lang=ja]{color:var(--accent);font-weight:750}
+    li[lang=ja] b{color:#fff;background:#4653cc}
+    svg{position:absolute;inset:0;width:100%;fill:none;stroke:var(--accent);stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+    img{position:absolute;top:124px;left:1554px;width:732px;rotate:5deg;border-radius:36px;
+      box-shadow:0 0 0 2px #36325f15,0 40px 84px -30px #231e6145}
+  </style>
+  <h1>One layout. <em>Multiple languages.</em></h1>
+  <ul>${rows}</ul>
+  <svg viewBox="0 0 2400 1080">
+    <path d="M928 710 C1340 710 1150 320 1544 320 M1500 278 L1544 320 L1495 359"/>
+  </svg>
+  <img src="${card}">`;
+  return [html, 2400, 1080];
 }
 
 /** The demo's text card in each theme, side by side, labelled, all cut by the stage at one line. */
