@@ -59,14 +59,13 @@ export function DevicePicker({
         <Button
           size="sm"
           variant="ghost"
-          className="-mr-2 h-7 text-xs"
+          className="-mr-2 h-7 text-xs pointer-coarse:h-11"
           disabled={disabled || !edited[active]}
           onClick={onReset}
           title="Use the theme position for the selected device"
-          aria-label="Reset selected device"
         >
           <RotateCcw className="size-3.5" />
-          Reset
+          Use theme
         </Button>
       </div>
       <div

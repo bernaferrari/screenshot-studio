@@ -12,6 +12,7 @@ type Props = {
   disabled?: boolean;
   onPreview?: (n: number) => void;
   onCancel?: () => void;
+  onReset?: () => void;
   onCommit: (n: number) => void;
   /** Live text editing for forms that validate incomplete values. */
   onTextChange?: (text: string) => void;
@@ -29,6 +30,7 @@ export function ScrubNumber({
   disabled,
   onPreview,
   onCancel,
+  onReset,
   onCommit,
   onTextChange,
 }: Props) {
@@ -37,6 +39,7 @@ export function ScrubNumber({
     id: number;
     x: number;
     start: number;
+    remainder: number;
     cancel?: () => void;
     latest?: number;
   } | null>(null);
@@ -73,9 +76,26 @@ export function ScrubNumber({
 
   return (
     <div
-      title="Drag left or right to adjust · Shift for larger steps · Click to type"
+      title={
+        "Drag sideways · Shift for larger steps · Option or Alt for precision · Click to type" +
+        (onReset
+          ? " · Double-click the label or press Alt+Backspace to reset"
+          : "")
+      }
+      onDoubleClick={(e) => {
+        if (
+          !onReset ||
+          disabled ||
+          !input.current ||
+          e.clientX >= input.current.getBoundingClientRect().left
+        )
+          return;
+        e.preventDefault();
+        input.current.blur();
+        onReset();
+      }}
       data-dragging={dragging || undefined}
-      className="group flex h-10 min-w-0 touch-pan-y cursor-ew-resize select-none items-center gap-1.5 rounded-lg border border-transparent bg-muted px-2.5 text-[13px] tabular-nums transition-colors hover:border-foreground/15 focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/20 data-dragging:border-indigo-500 data-dragging:bg-indigo-500/10 has-disabled:cursor-default has-disabled:opacity-50"
+      className="group flex h-10 min-w-0 touch-pan-y cursor-ew-resize select-none items-center gap-1.5 rounded-lg border border-transparent bg-muted px-2.5 text-[13px] tabular-nums transition-colors hover:border-foreground/15 focus-within:border-ring focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/20 data-dragging:border-indigo-500 data-dragging:bg-indigo-500/10 has-disabled:cursor-default has-disabled:opacity-50 pointer-coarse:h-11"
       onPointerDown={(e) => {
         if (disabled || e.button !== 0 || !e.isPrimary || gesture.current)
           return;
@@ -92,19 +112,23 @@ export function ScrubNumber({
           id: e.pointerId,
           x: e.clientX,
           start: Number(value) || 0,
+          remainder: 0,
           cancel: onCancel,
         };
       }}
       onPointerMove={(e) => {
         const drag = gesture.current;
         if (!drag || drag.id !== e.pointerId) return;
-        const dx = Math.trunc(e.clientX - drag.x);
-        if (drag.latest === undefined && Math.abs(dx) < 3) return;
-        // Apply modifiers only to new movement, so Shift never jumps the value.
-        drag.x += dx;
-        const n = normalize(
-          (drag.latest ?? drag.start) + dx * step * (e.shiftKey ? 10 : 1),
-        );
+        const dx = e.clientX - drag.x;
+        if (drag.latest === undefined && !drag.remainder && Math.abs(dx) < 3) return;
+        // Carry tenths of a step, not raw pixels. Releasing Alt must not
+        // reapply the last few pixels at normal or Shift speed.
+        drag.x = e.clientX;
+        drag.remainder += dx * (e.altKey ? 1 : e.shiftKey ? 100 : 10);
+        const movement = Math.trunc(drag.remainder / 10);
+        if (!movement) return;
+        drag.remainder -= movement * 10;
+        const n = normalize((drag.latest ?? drag.start) + movement * step);
         if (n === drag.latest) return;
         drag.latest = n;
         setDraft(n);
@@ -143,9 +167,17 @@ export function ScrubNumber({
         max={Number.isFinite(max) ? max : undefined}
         step={step}
         disabled={disabled}
-        className="min-w-0 flex-1 cursor-ew-resize text-right font-medium outline-none focus:cursor-text focus:select-text [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
+        className="min-w-0 flex-1 cursor-ew-resize max-md:text-base pointer-coarse:text-base text-right font-medium outline-none focus:cursor-text focus:select-text [&::-webkit-inner-spin-button]:appearance-none [appearance:textfield]"
         onFocus={(e) => e.currentTarget.select()}
+        aria-keyshortcuts={onReset ? "Alt+Backspace" : undefined}
         onKeyDown={(e) => {
+          if (e.altKey && e.key === "Backspace" && onReset) {
+            e.preventDefault();
+            e.currentTarget.value = String(value ?? "");
+            e.currentTarget.blur();
+            onReset();
+            return;
+          }
           if (e.key === "Enter") {
             e.preventDefault();
             e.currentTarget.blur();

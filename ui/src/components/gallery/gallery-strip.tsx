@@ -284,8 +284,8 @@ const PreviewCard = memo(function PreviewCard({
             ? "rounded-none"
             : "rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_14px_-4px_rgb(0_0_0/0.12)]",
           active
-            ? cn("z-10 outline-foreground", joined && "-outline-offset-2")
-            : "hover:outline-foreground/15 focus-visible:outline-ring",
+            ? cn("z-10 outline-indigo-500 dark:outline-indigo-400", joined && "-outline-offset-2")
+            : "hover:outline-indigo-500/40 focus-visible:outline-indigo-500",
         )}
       >
         <CardFrame
@@ -300,11 +300,11 @@ const PreviewCard = memo(function PreviewCard({
             revision: cardRevision(card),
             exportRevision,
           }}
-          className={joined ? "rounded-none" : "rounded-lg ring-1 ring-black/5"}
+          className={joined ? "rounded-none" : "rounded-lg ring-1 ring-foreground/10"}
           onState={(next) => onState(key, next)}
         />
       </button>
-      <div className="pointer-events-none absolute top-2 right-2 z-20 flex gap-1 opacity-0 transition-opacity duration-150 group-focus-within/card:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100">
+      <div className="pointer-events-none absolute top-2 right-2 z-20 flex gap-0.5 rounded-lg bg-popover/95 p-0.5 opacity-0 shadow-sm ring-1 ring-foreground/10 backdrop-blur motion-safe:transition-opacity motion-safe:duration-150 group-data-selected/card:opacity-100 group-focus-within/card:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100">
         {devicesFor(card).length > 0 && (
           <CardAction label="Pick callout" onClick={() => onPicker(kind, index)}>
             <Crop />
@@ -326,7 +326,7 @@ const PreviewCard = memo(function PreviewCard({
           <span
             className={cn(
               "truncate",
-              active ? "font-semibold" : "font-medium text-foreground/85",
+              active ? "font-medium text-indigo-700 dark:text-indigo-300" : "font-medium text-foreground/85",
             )}
           >
             {name}
@@ -353,7 +353,7 @@ function CardAction({
           <button
             type="button"
             aria-label={label}
-            className="pointer-events-auto grid size-7 place-items-center rounded-md bg-background/90 text-foreground shadow-sm ring-1 ring-black/10 backdrop-blur outline-none hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5"
+            className="pointer-events-auto grid size-8 pointer-coarse:size-11 place-items-center rounded-md text-foreground outline-none transition-colors hover:bg-indigo-500/10 hover:text-indigo-700 dark:hover:text-indigo-300 focus-visible:ring-[3px] focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5"
             {...props}
           />
         }

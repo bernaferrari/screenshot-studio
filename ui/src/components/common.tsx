@@ -1,5 +1,5 @@
 import type { ComponentProps, ComponentType, ReactNode } from "react";
-import { FolderOpen, Search } from "lucide-react";
+import { CircleAlert, FolderOpen, Search } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -168,7 +168,10 @@ export function StatusDot({
         className,
       )}
     >
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotClass[tone])} />
+      <span
+        aria-hidden
+        className={cn("size-1.5 shrink-0 rounded-full", dotClass[tone])}
+      />
       {children}
     </span>
   );
@@ -184,9 +187,13 @@ export function ErrorNotice({
   children?: ReactNode;
 }) {
   return (
-    <Alert variant="destructive">
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>
+    <Alert
+      variant="destructive"
+      className="border-destructive/20 bg-destructive/5 [overflow-wrap:anywhere]"
+    >
+      <CircleAlert aria-hidden />
+      <AlertTitle className="line-clamp-none">{title}</AlertTitle>
+      <AlertDescription className="leading-relaxed text-foreground/85">
         {message}
         {children}
       </AlertDescription>
@@ -209,14 +216,22 @@ export function EmptyState({
 }) {
   return (
     <Empty
-      className={cn("rounded-xl border border-dashed bg-card py-12", className)}
+      className={cn(
+        "rounded-xl border bg-muted/30 px-5 py-10 text-balance",
+        className,
+      )}
     >
       <EmptyHeader>
-        <EmptyMedia variant="icon">
+        <EmptyMedia
+          variant="icon"
+          className="bg-popover text-muted-foreground shadow-xs ring-1 ring-foreground/10"
+        >
           <Icon />
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
+        <EmptyDescription className="max-w-md leading-relaxed">
+          {description}
+        </EmptyDescription>
       </EmptyHeader>
       {action && <EmptyContent>{action}</EmptyContent>}
     </Empty>

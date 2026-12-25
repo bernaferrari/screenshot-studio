@@ -67,7 +67,8 @@ test(
       pickReducer,
       startPick,
       pickedCallout,
-      validCallout,
+      calloutError,
+      boxBetween,
       capturePoint,
     } = await lib("callout");
     const screen = node("0", [0, 0, 100, 200]),
@@ -135,14 +136,28 @@ test(
       targetClass: "android.widget.Button",
       targetId: "app:id/save",
     });
-    assert.ok(validCallout(value, { width: 100, height: 200 }, pick.selected));
+    const size = { width: 100, height: 200 };
+    assert.equal(calloutError(value, size, pick.selected), "");
+    assert.match(calloutError(value, size, null), /saved element/);
+    assert.match(calloutError({ ...value, mag: 4 }, size, button), /magnification/);
+    const blankRadius = pickedCallout({ ...pick, radius: "" }, saved, nodes, 0);
+    assert.match(calloutError(blankRadius, size, button), /radius/);
+    assert.deepEqual(boxBetween([100, 200], [2.5, 1.5]), {
+      x: 3, y: 2, w: 97, h: 198,
+    });
+    // Browsing tools, cancelling a crop and resetting an unchanged field keep the element.
+    pick = pickReducer(pick, { type: "draw" });
+    pick = pickReducer(pick, { type: "preview", box: { x: 2, y: 3, w: 4, h: 5 } });
+    pick = pickReducer(pick, { type: "preview", box: null });
+    pick = pickReducer(pick, { type: "edit", key: "x", value: 10 });
+    assert.deepEqual(pickedCallout(pick, saved, nodes, 0), value);
     // Typing a box by hand drops the element, and remembers the choice to draw.
     pick = pickReducer(pick, { type: "edit", key: "w", value: 200 });
     value = pickedCallout(pick, saved, nodes, 1);
     assert.equal(value.target, undefined);
     assert.equal(value.device, 1);
     assert.ok(pick.drawn);
-    assert.ok(!validCallout(value, { width: 100, height: 200 }, null));
+    assert.match(calloutError(value, size, null), /inside the screenshot/);
   },
 );
 

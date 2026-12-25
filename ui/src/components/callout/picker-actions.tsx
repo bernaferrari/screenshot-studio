@@ -17,7 +17,7 @@ export function PickerActions({
 }) {
   const [confirm, setConfirm] = useState(false);
   return (
-    <div className="sticky bottom-0 space-y-3 border-t bg-popover py-3">
+    <div className="shrink-0 space-y-3 border-t bg-popover px-4 py-3 pointer-coarse:[&_button]:min-h-11">
       {confirm && (
         <p className="text-sm" role="alert">
           {count > 1
@@ -31,7 +31,7 @@ export function PickerActions({
             type="button"
             size="icon"
             variant="ghost"
-            className="mr-auto text-destructive"
+            className="mr-auto text-destructive pointer-coarse:size-11"
             disabled={busy}
             aria-label="Remove callouts"
             title="Remove callouts"
@@ -63,7 +63,8 @@ export function PickerActions({
             aria-label="Save as this card's callout"
             disabled={!valid}
           >
-            {busy && <Loader2 className="animate-spin" />}Save callout
+            {busy && <Loader2 className="motion-safe:animate-spin" />}Save
+            callout
           </Button>
         )}
       </div>

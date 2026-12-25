@@ -45,7 +45,11 @@ The default gallery preview fits the window. Moving the size slider saves your p
   <img src="images/editor-store.jpg" width="420" alt="The store preview: the app's icon, name and developer, the Install button, and its three cards at Play's thumbnail size">
 </p>
 
-**Callouts.** Pick a callout by dragging over the reference capture, or switch to **Element** to pick a UI element from the capture's layout map: hover or search by text, label, resource ID or path, and **Parent element** to widen the pick. An element callout snaps to the element's exact bounds and follows it into every language; a missing or ambiguous element is flagged and fails a strict export. Preview magnification and corner radius over the capture. Open **Precise selection** for exact coordinates and **Copy JSON**. Saving updates `gallery.json`. Removing callouts clears all devices on that card after confirmation. Check localized callouts by eye even when they matched.
+**Callouts.** Drag over the reference capture to draw a box, or choose **Element** to pick from the capture's layout map. Hover over the capture or search by text, label, resource ID or path. **Parent element** widens the selection. An element callout follows the element's bounds in each language. A missing or ambiguous match fails a strict export. Check localized callouts by eye even when they match.
+
+Drag the magnification or corner radius to preview changes. Open **Precise selection** to edit coordinates in capture pixels. Press Enter or leave a field to apply a typed coordinate. Drawing a new box or changing a coordinate replaces the element anchor with a manual crop. Press Escape during a drag to keep the previous selection. Expand **Callout JSON** to copy it.
+
+On small screens, scroll the controls while the capture stays visible. Saving updates `gallery.json`. Removing callouts clears every device on that card after confirmation.
 
 ## Languages
 
@@ -77,11 +81,17 @@ Everything to fix, in one list: the file check (`npx screenshot-studio check`) a
 
 ## Position a device
 
-Inspect a card and choose **Position device** or **Position devices**. On cards with several devices, click one on the canvas or choose its thumbnail to reach a device behind another. Drag to move it or drag a corner to resize it. Use the arrow keys to nudge the selection and hold Shift for larger steps. Guides snap to the canvas center, margins and nearby devices. Hold Alt or Option to bypass snapping.
+Inspect a card and choose **Position device** or **Position devices**. On cards with several devices, click one on the canvas or choose its thumbnail to reach a device behind another. Drag to move it or drag a corner to resize it. Use the arrow keys to nudge the selection and hold Shift for larger steps. Guides snap to the canvas center, margins and nearby devices. While dragging, the nearest gaps between frame edges appear in output pixels. These use the frame bounds before rotation. Hold Alt or Option for fine adjustments without snapping.
 
-Choose **Left**, **Center**, **Right** or **Free** for horizontal placement. **Full device** and **Close-up** preview your screenshot at two scales. **Custom** lets you set your own framing. Enter **X** and **Y** as percentages from the left and top edges of the canvas. Drag **X**, **Y** or **Width** horizontally to adjust the value, or click to type. Hold Shift for larger steps. Press Escape during a drag to cancel it. Resizing keeps the device's aspect ratio and selected alignment.
+Choose **Left**, **Center**, **Right** or **Free** for horizontal placement. Open **Framing** to compare **Fit device** and **Zoom in** on your card. Each preview shows the selected device’s width as a percentage of the canvas. **Custom** lets you set your own framing. Enter **X** and **Y** as percentages from the left and top edges of the canvas. Drag **X**, **Y** or **Width** horizontally to adjust the value, or click to type. Hold Shift for larger steps. Press Escape during a drag to cancel it. Resizing keeps the device's aspect ratio and selected alignment.
 
-Choose **Compare** to see the saved card beside the draft. The menu above the saved card previews a bundled theme and may shrink an oversized device to meet visibility rules. This leaves the project theme and draft unchanged. Undo and redo work within the dialog. The renderer checks the current language before enabling save. Cancel discards the draft.
+Double-click a property label or focus its field and press Alt or Option + Backspace to restore its opening value. **Restore** returns the selected device to its saved position. On multi-device cards, **Use theme** clears its override. The keyboard icon lists shortcuts.
+
+Use **Full screen** in either editor to expand the workspace. Escape returns to the dialog with your draft intact.
+
+Choose **Compare** to see the saved card beside the draft. The menu above the saved card previews a bundled theme and may shrink an oversized device to meet visibility rules. This leaves the project theme and draft unchanged. Undo and redo work within the dialog. Cancel discards the draft.
+
+While you drag a 3D device, the editor moves and scales its current drawing. Release to render the new perspective and reveal any areas previously cropped out. The editor keeps the preview visible while the renderer checks the current language. Save becomes available when the new render passes.
 
 Saving applies to all languages. A single device uses `placement` in `gallery.json`. For example, `{"left":20,"top":35,"width":60}` centers it with 20% margins. Multiple devices use `placements` in device order, with `null` for theme positioning. Older cards with one `placement` apply it to the first device. Check other languages and inheriting galleries after saving.
 

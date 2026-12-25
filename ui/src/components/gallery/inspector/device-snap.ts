@@ -22,17 +22,21 @@ function nearest(value: number, candidates: Match[], extent: number) {
 export function snapDevice(
   position: Placement,
   height: number,
-  inset: number,
+  insets: Record<"left" | "right" | "top" | "bottom", number>,
   peers: (Placement & { height: number })[],
   canvas: DOMRect,
 ) {
   const { width, left, top } = position;
   const xs: Match[] = [
-    { value: inset, guide: inset },
+    { value: insets.left, guide: insets.left },
     { value: (100 - width) / 2, guide: 50 },
-    { value: 100 - inset - width, guide: 100 - inset },
+    { value: 100 - insets.right - width, guide: 100 - insets.right },
   ];
-  const ys: Match[] = [];
+  const ys: Match[] = [
+    { value: insets.top, guide: insets.top },
+    { value: (100 - height) / 2, guide: 50 },
+    { value: 100 - insets.bottom - height, guide: 100 - insets.bottom },
+  ];
   for (const other of peers) {
     for (const fraction of [0, 0.5, 1]) {
       const x = other.left + fraction * other.width,

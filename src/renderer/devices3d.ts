@@ -218,6 +218,7 @@ export async function renderDevice(main: HTMLElement, front: HTMLElement, amount
     // Copy to a plain 2D canvas and free the WebGL context so strips of cards never hit the browser's context cap.
     const output = document.createElement('canvas');
     output.className = 'device-3d';
+    output.dataset.deviceCanvasIndex = front.dataset.deviceIndex;
     output.width = glCanvas.width;
     output.height = glCanvas.height;
     Object.assign(output.style, {position: 'absolute', left: '0', top: '0', width: `${cardW}px`, height: `${cardH}px`,

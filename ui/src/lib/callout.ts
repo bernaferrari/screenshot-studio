@@ -111,15 +111,15 @@ export const findNodes = (
 export const parentNode = (nodes: UiNode[], node: UiNode): UiNode | undefined =>
   nodes.find((n) => n.path === node.path.split(".").slice(0, -1).join("."));
 
-/** The box between two corners. */
+/** Round both edges so a drag ending at the image boundary stays inside it. */
 export const boxBetween = (
   [x1, y1]: [number, number],
   [x2, y2]: [number, number],
 ): Box => ({
-  x: Math.min(x1, x2),
-  y: Math.min(y1, y2),
-  w: Math.abs(x1 - x2),
-  h: Math.abs(y1 - y2),
+  x: Math.round(Math.min(x1, x2)),
+  y: Math.round(Math.min(y1, y2)),
+  w: Math.abs(Math.round(x1) - Math.round(x2)),
+  h: Math.abs(Math.round(y1) - Math.round(y2)),
 });
 
 /** A pointer's position in capture pixels, from where the capture shows on screen; kept inside the capture. */
@@ -159,25 +159,24 @@ export function savedCallout(card: Card, device: number): Partial<Callout> {
 export interface Pick {
   mode: "box" | "element";
   box: Box | null;
+  /** Temporary crop while drawing or scrubbing. Cancel leaves the anchor intact. */
+  preview: Box | null;
   /** The box was drawn or typed by hand: drop the saved element target. */
   manual: boolean;
   /** Chose to draw at some point, so the saved element isn't selected when the layout map arrives. */
   drawn: boolean;
   selected: UiNode | null;
   hovered: UiNode | null;
-  /** The saved callout's element is gone from this capture. */
-  missing: boolean;
   mag: string;
   radius: string;
 }
 
 export type PickEvent =
   | { type: "reset"; saved: Partial<Callout> }
-  | { type: "restore"; box: Box }
   | { type: "select"; node: UiNode }
-  /** Pick elements; `missing` when the saved one isn't there. */
-  | { type: "elements"; missing?: boolean }
+  | { type: "elements" }
   | { type: "draw" }
+  | { type: "preview"; box: Box | null }
   | { type: "box"; box: Box }
   | { type: "edit"; key: keyof Box; value: number }
   | { type: "hover"; node: UiNode | null }
@@ -185,12 +184,15 @@ export type PickEvent =
 
 export const startPick = (saved: Partial<Callout>): Pick => ({
   mode: "box",
-  box: null,
+  box:
+    saved.w && saved.h
+      ? { x: saved.x ?? 0, y: saved.y ?? 0, w: saved.w, h: saved.h }
+      : null,
+  preview: null,
   manual: false,
   drawn: false,
   selected: null,
   hovered: null,
-  missing: false,
   mag: String(saved.mag || 1.12),
   radius: String(saved.radius ?? 24),
 });
@@ -199,24 +201,24 @@ export function pickReducer(pick: Pick, event: PickEvent): Pick {
   switch (event.type) {
     case "reset":
       return startPick(event.saved);
-    case "restore":
-      return { ...pick, box: event.box };
     case "select":
       return {
         ...pick,
         selected: event.node,
         hovered: null,
+        preview: null,
         mode: "element",
         manual: false,
         box: nodeBox(event.node),
       };
     case "elements":
-      return {
-        ...pick,
-        mode: "element",
-        missing: event.missing ?? pick.missing,
-      };
+      return { ...pick, mode: "element" };
     case "draw":
+      // Browsing another tool isn't an edit. Keep the selection until it changes.
+      return { ...pick, mode: "box", hovered: null, drawn: true };
+    case "preview":
+      return { ...pick, preview: event.box };
+    case "box":
       return {
         ...pick,
         mode: "box",
@@ -224,14 +226,16 @@ export function pickReducer(pick: Pick, event: PickEvent): Pick {
         drawn: true,
         selected: null,
         hovered: null,
+        preview: null,
+        box: event.box,
       };
-    case "box":
-      return { ...pick, box: event.box };
     case "edit":
-      return {
-        ...pickReducer(pick, { type: "draw" }),
+      if (pick.box?.[event.key] === event.value)
+        return pick.preview ? { ...pick, preview: null } : pick;
+      return pickReducer(pick, {
+        type: "box",
         box: { x: 0, y: 0, w: 0, h: 0, ...pick.box, [event.key]: event.value },
-      };
+      });
     case "hover":
       return pick.hovered === event.node
         ? pick
@@ -252,7 +256,7 @@ export function pickedCallout(
   if (!box) return null;
   const next: Partial<Callout> = { ...saved };
   if (pick.manual) for (const key of targetKeys) delete next[key];
-  if (selected && pick.mode === "element") {
+  if (selected) {
     for (const key of targetKeys) delete next[key];
     Object.assign(next, {
       target: selected.path,
@@ -269,7 +273,7 @@ export function pickedCallout(
     w: Math.round(box.w),
     h: Math.round(box.h),
     mag: Number(pick.mag),
-    radius: Number(pick.radius),
+    radius: pick.radius === "" ? NaN : Number(pick.radius),
   });
   if (device) next.device = device;
   else delete next.device;
@@ -277,24 +281,30 @@ export function pickedCallout(
 }
 
 /** Inside the capture, magnified 1–3×, and an element callout has its element. */
-export const validCallout = (
+export function calloutError(
   value: Callout,
   size: Size,
   selected: UiNode | null,
-): boolean =>
-  [value.x, value.y, value.w, value.h, value.mag, value.radius].every(
-    Number.isFinite,
-  ) &&
-  value.x >= 0 &&
-  value.y >= 0 &&
-  value.w >= 1 &&
-  value.h >= 1 &&
-  value.x + value.w <= size.width &&
-  value.y + value.h <= size.height &&
-  value.mag! >= 1 &&
-  value.mag! <= 3 &&
-  value.radius! >= 0 &&
-  (value.targetMode !== "element" || !!selected);
+): string {
+  if (value.targetMode === "element" && !selected)
+    return "The saved element is missing or incompatible. Select another element or draw a box.";
+  if (!Number.isFinite(value.mag) || value.mag! < 1 || value.mag! > 3)
+    return "Set magnification between 1× and 3×.";
+  if (!Number.isFinite(value.radius) || value.radius! < 0)
+    return "Use a corner radius of zero or more.";
+  const { x, y, w, h } = value;
+  if (
+    ![x, y, w, h].every(Number.isFinite) ||
+    x < 0 ||
+    y < 0 ||
+    w < 1 ||
+    h < 1 ||
+    x + w > size.width ||
+    y + h > size.height
+  )
+    return "Keep the selection inside the screenshot and give it a positive width and height.";
+  return "";
+}
 
 /** Set (or with null, clear) a card's callout for a device in gallery.json, in place. */
 export function placeCallout(

@@ -1,13 +1,16 @@
 import { useEffect, useReducer, useState } from "react";
-import { MousePointer2, Scan } from "lucide-react";
+import { EditorSize, fullScreenStyle } from "@/components/ui/editor-size";
+import { MousePointer2, Scan, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
+  DialogClose,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Choice, ErrorNotice, StatusDot } from "@/components/common";
 import { asset, errorMessage, request } from "@/lib/api";
@@ -18,7 +21,7 @@ import {
   savedCallout,
   savedNode,
   startPick,
-  validCallout,
+  calloutError,
 } from "@/lib/callout";
 import { copyText, pretty } from "@/lib/format";
 import {
@@ -74,6 +77,7 @@ function Picker({
   session: ProjectSession;
   model: ProjectModel;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const { card, kind, index } = selection,
     devices = devicesFor(card),
     [device, setDevice] = useState(card.callouts?.[0]?.device || 0),
@@ -94,15 +98,7 @@ function Picker({
     ),
     { size, nodes } = capture;
 
-  // Start from the saved callout: its box once the capture's size is known, its element once the layout map is.
-  // These follow the capture alone; the card is fixed for the picker's lifetime and a new device resets the pick.
-  useEffect(() => {
-    if (size && saved.w && saved.h)
-      dispatch({
-        type: "restore",
-        box: { x: saved.x || 0, y: saved.y || 0, w: saved.w, h: saved.h },
-      });
-  }, [size]);
+  // The stage remounts for each device, including devices that share a capture.
   useEffect(() => {
     if (!nodes.length || pick.drawn) return;
     // Anchored boxes keep their offsets until the user explicitly selects an element.
@@ -110,22 +106,26 @@ function Picker({
       return;
     const node =
       saved.targetMode === "element" ? savedNode(saved, nodes) : undefined;
-    dispatch(
-      node
-        ? { type: "select", node }
-        : { type: "elements", missing: saved.targetMode === "element" },
-    );
+    dispatch(node ? { type: "select", node } : { type: "elements" });
   }, [nodes]);
 
   const value = pickedCallout(pick, saved, nodes, device),
+    problem =
+      value && size && !capture.loading && !capture.error
+        ? calloutError(value, size, pick.selected)
+        : "",
     valid =
       !!value &&
       !!size &&
       !capture.loading &&
+      !capture.error &&
       !busy &&
-      validCallout(value, size, pick.selected);
+      !pick.preview &&
+      !problem;
   const chooseDevice = (next: number) => {
+    if (device === next) return;
     setDevice(next);
+    setQuery("");
     setError("");
     dispatch({ type: "reset", saved: savedCallout(card, next) });
   };
@@ -177,128 +177,172 @@ function Picker({
     }
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open, details) => {
+        if (open || busy) return;
+        if (expanded && details.reason === "escape-key") setExpanded(false);
+        else onClose();
+      }}
+    >
       <DialogContent
-        className="max-h-[94dvh] overflow-y-auto rounded-2xl p-0 shadow-2xl sm:max-w-[min(960px,94vw)]"
+        style={expanded ? fullScreenStyle : undefined}
+        showCloseButton={false}
+        className="h-[min(94dvh,780px)] max-md:h-[94dvh] grid-rows-[minmax(0,1fr)] overflow-clip rounded-2xl p-0 shadow-2xl sm:max-w-[min(960px,94vw)]"
         overlayClassName="bg-black/25"
       >
-        <div className="grid min-w-0 md:grid-cols-[minmax(0,1fr)_362px]">
+        <div
+          className={`callout-editor grid min-h-0 min-w-0 ${expanded ? "[--editor-stage:48%]" : ""}`}
+        >
           <div
-            className="flex min-w-0 flex-col items-center justify-center gap-4 overflow-hidden bg-muted/70 p-5 md:sticky md:top-0 md:max-h-[94dvh] md:p-8"
+            className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden bg-muted/70 p-3 md:pb-6"
             style={{
               backgroundImage:
                 "radial-gradient(circle, color-mix(in srgb, currentColor 9%, transparent) 0.8px, transparent 1px)",
               backgroundSize: "14px 14px",
             }}
           >
-            <CaptureStage
-              url={url}
-              image={image}
-              imageRef={setImage}
-              size={size}
-              nodes={nodes}
-              containers={containers}
-              pick={pick}
-              busy={busy}
-              dispatch={dispatch}
-            />
-            <p className="text-center text-xs text-muted-foreground">
-              {pick.mode === "element"
-                ? "Click an element to magnify it"
-                : "Drag over the area to magnify"}
-            </p>
+            <div className="relative z-10 flex items-center justify-between gap-2">
+              <EditorSize expanded={expanded} onChange={setExpanded} />
+              <p className="text-center text-xs text-muted-foreground">
+                {pick.mode === "element"
+                  ? "Select an element to magnify"
+                  : "Drag over the area to magnify"}
+              </p>
+              <DialogClose
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="pointer-coarse:size-11"
+                    aria-label="Close"
+                  />
+                }
+              >
+                <X />
+              </DialogClose>
+            </div>
+            <div className="grid min-h-0 min-w-0 place-items-center [container-type:size]">
+              <CaptureStage
+                key={device}
+                url={url}
+                imageRef={setImage}
+                size={size}
+                nodes={nodes}
+                containers={containers}
+                pick={pick}
+                busy={busy}
+                dispatch={dispatch}
+              />
+            </div>
           </div>
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
               void write(false);
             }}
-            className="min-w-0 space-y-4 border-t p-5 md:border-t-0 md:border-l"
+            className="flex min-h-0 min-w-0 flex-col overflow-y-auto bg-popover ring-1 ring-border"
           >
-            <DialogHeader className="pr-5">
-              <DialogTitle className="text-lg font-semibold tracking-tight">
-                Pick a callout
-              </DialogTitle>
-              <DialogDescription>
-                {pretty(card.feature)} · {model.reference} reference image
-              </DialogDescription>
-            </DialogHeader>
-            {devices.length > 1 && (
-              <Choice
-                label="Device"
-                value={String(device)}
-                onChange={(v) => chooseDevice(Number(v))}
-                items={devices.map((d, i) => ({
-                  value: String(i),
-                  label: d.role ? pretty(d.role) : `Device ${i + 1}`,
-                }))}
-                className="w-full"
-              />
-            )}
-            <Tabs
-              value={pick.mode}
-              onValueChange={(v) =>
-                dispatch({ type: v === "box" ? "draw" : "elements" })
-              }
-            >
-              <TabsList className="w-full">
-                <TabsTrigger
-                  value="element"
-                  disabled={!nodes.length}
-                  className="flex-1"
-                >
-                  <MousePointer2 />
-                  Element
-                </TabsTrigger>
-                <TabsTrigger value="box" className="flex-1">
-                  <Scan />
-                  Draw box
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <p
-              className="text-xs leading-relaxed text-muted-foreground"
-              role="status"
-            >
-              {pick.missing
-                ? "The saved element is missing or incompatible. Select it again or draw a box."
-                : pick.mode === "element" && nodes.length
-                  ? "Other languages follow the selected element."
-                  : nodes.length
-                    ? "Check the box in other languages after saving."
-                    : capture.message}
-            </p>
-            {pick.mode === "element" && (
-              <ElementList
-                nodes={nodes}
-                selected={pick.selected}
-                query={query}
-                onQuery={setQuery}
-                containers={containers}
-                onContainers={setContainers}
-                pinnedById={!!value?.targetId}
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-5">
+              <DialogHeader>
+                <DialogTitle className="text-lg font-semibold tracking-tight">
+                  Pick a callout
+                </DialogTitle>
+                <DialogDescription>
+                  {pretty(card.feature)} · {model.reference} reference image
+                </DialogDescription>
+              </DialogHeader>
+              {devices.length > 1 && (
+                <Choice
+                  label="Device"
+                  value={String(device)}
+                  onChange={(v) => chooseDevice(Number(v))}
+                  items={devices.map((d, i) => ({
+                    value: String(i),
+                    label: d.role ? pretty(d.role) : `Device ${i + 1}`,
+                  }))}
+                  className="w-full pointer-coarse:min-h-11"
+                />
+              )}
+              <Tabs
+                value={pick.mode}
+                onValueChange={(v) =>
+                  dispatch({ type: v === "box" ? "draw" : "elements" })
+                }
+              >
+                <TabsList className="w-full pointer-coarse:h-[51px]">
+                  <TabsTrigger
+                    value="element"
+                    disabled={!nodes.length}
+                    className="flex-1 transition-colors"
+                  >
+                    <MousePointer2 />
+                    Element
+                  </TabsTrigger>
+                  <TabsTrigger value="box" className="flex-1 transition-colors">
+                    <Scan />
+                    Draw box
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <p
+                className="text-xs leading-relaxed text-muted-foreground"
+                role="status"
+              >
+                {!nodes.length
+                  ? capture.message
+                  : pick.mode === "element"
+                    ? pick.selected
+                      ? "Other languages follow the selected element."
+                      : "Pick an element to follow it in every language."
+                    : pick.selected || value?.target
+                      ? "Drawing a new box removes the element anchor."
+                      : "Check the box in other languages after saving."}
+              </p>
+              {pick.mode === "element" && (
+                <ElementList
+                  nodes={nodes}
+                  selected={pick.selected}
+                  query={query}
+                  onQuery={setQuery}
+                  containers={containers}
+                  onContainers={setContainers}
+                  pinnedById={!!value?.targetId}
+                  dispatch={dispatch}
+                />
+              )}
+              <StatusDot
+                tone={problem ? "warning" : value ? "success" : "muted"}
+              >
+                {value
+                  ? `${value.w} × ${value.h} px selected`
+                  : "Select an element or draw a box"}
+              </StatusDot>
+              <CalloutSettings
+                saved={saved}
+                pick={pick}
+                value={problem ? null : value}
                 dispatch={dispatch}
+                onCopy={() =>
+                  copyText(JSON.stringify(value))
+                    .then(() => toast.success("Callout JSON copied"))
+                    .catch(() =>
+                      setError(
+                        "Select and copy the JSON under Precise selection.",
+                      ),
+                    )
+                }
               />
+            </div>
+            {problem && (
+              <p
+                role="alert"
+                className="px-5 pb-3 text-xs leading-relaxed text-destructive"
+              >
+                {problem}
+              </p>
             )}
-            <StatusDot tone={value ? "success" : "muted"}>
-              {value
-                ? `${value.w} × ${value.h} px selected`
-                : "Select an element or draw a box"}
-            </StatusDot>
-            <CalloutSettings
-              pick={pick}
-              value={value}
-              dispatch={dispatch}
-              onCopy={() =>
-                copyText(JSON.stringify(value))
-                  .then(() => toast.success("Callout JSON copied"))
-                  .catch(() =>
-                    setError(
-                      "Select and copy the JSON under Precise selection.",
-                    ),
-                  )
-              }
-            />
             {(error || capture.error) && (
               <ErrorNotice message={error || capture.error} />
             )}

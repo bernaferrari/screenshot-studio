@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useRef,
   type Dispatch,
   type PointerEvent as ReactPointerEvent,
@@ -18,7 +19,6 @@ import type { Size } from "@/lib/viewer";
 /** The reference capture: drag to draw a box, or hover and click an element. */
 export function CaptureStage({
   url,
-  image,
   imageRef,
   size,
   nodes,
@@ -28,7 +28,6 @@ export function CaptureStage({
   dispatch,
 }: {
   url: string;
-  image: HTMLImageElement | null;
   imageRef(image: HTMLImageElement | null): void;
   size: Size | null;
   nodes: UiNode[];
@@ -37,45 +36,81 @@ export function CaptureStage({
   busy: boolean;
   dispatch: Dispatch<PickEvent>;
 }) {
-  const start = useRef<[number, number] | null>(null),
-    { box, hovered, selected, mode } = pick;
+  const gesture = useRef<{ id: number; start: [number, number] } | null>(null);
+  const { hovered, selected, mode } = pick;
+  const box = pick.preview ?? pick.box;
   const point = (e: ReactPointerEvent, size: Size) =>
-    capturePoint(e.clientX, e.clientY, image!.getBoundingClientRect(), size);
+    capturePoint(
+      e.clientX,
+      e.clientY,
+      e.currentTarget.getBoundingClientRect(),
+      size,
+    );
+  function cancel() {
+    if (!gesture.current) return;
+    gesture.current = null;
+    dispatch({ type: "preview", box: null });
+  }
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (!gesture.current || e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    }
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("blur", cancel);
+    };
+  }, [dispatch]);
   return (
     <div
       className={`capture-stage relative inline-block max-w-full touch-none ${mode === "box" ? "cursor-crosshair" : "cursor-pointer"}`}
       onPointerDown={(e) => {
-        if (e.button !== 0 || !size || busy) return;
+        if (e.button !== 0 || !e.isPrimary || gesture.current || !size || busy)
+          return;
         e.preventDefault();
-        start.current = point(e, size);
+        gesture.current = { id: e.pointerId, start: point(e, size) };
         e.currentTarget.setPointerCapture(e.pointerId);
-        if (mode === "box") dispatch({ type: "draw" });
       }}
       onPointerMove={(e) => {
-        if (!size) return;
+        if (!size || !e.isPrimary || busy) return;
         const [x, y] = point(e, size);
         if (mode === "element")
           dispatch({
             type: "hover",
             node: nodeAt(nodes, x, y, containers) || null,
           });
-        else if (start.current)
-          dispatch({ type: "box", box: boxBetween(start.current, [x, y]) });
+        else if (gesture.current?.id === e.pointerId)
+          dispatch({
+            type: "preview",
+            box: boxBetween(gesture.current.start, [x, y]),
+          });
       }}
       onPointerUp={(e) => {
-        if (start.current && mode === "element" && size) {
+        if (gesture.current?.id !== e.pointerId) return;
+        if (!size || busy) return cancel();
+        const { start } = gesture.current;
+        gesture.current = null;
+        if (mode === "element") {
           const node = nodeAt(nodes, ...point(e, size), containers);
           if (node) dispatch({ type: "select", node });
+        } else {
+          const box = boxBetween(start, point(e, size));
+          dispatch(
+            box.w && box.h
+              ? { type: "box", box }
+              : { type: "preview", box: null },
+          );
         }
-        if (start.current && mode === "box" && size)
-          dispatch({
-            type: "box",
-            box: boxBetween(start.current, point(e, size)),
-          });
-        start.current = null;
       }}
-      onPointerCancel={() => {
-        start.current = null;
+      onPointerCancel={(e) => {
+        if (e.pointerId === gesture.current?.id) cancel();
+      }}
+      onLostPointerCapture={(e) => {
+        if (e.pointerId === gesture.current?.id) cancel();
       }}
       onPointerLeave={() => dispatch({ type: "hover", node: null })}
     >
@@ -84,17 +119,17 @@ export function CaptureStage({
         src={url}
         alt="Reference capture"
         draggable={false}
-        className="block h-auto max-h-[68dvh] w-auto max-w-full rounded-md border shadow-sm"
+        className="block h-auto max-h-[100cqh] w-auto max-w-full rounded-md shadow-sm ring-1 ring-foreground/10"
       />
       {box && size && (
         <div
           data-testid="callout-preview"
-          className="pointer-events-none absolute shadow-lg ring-2 ring-indigo-500"
+          className="pointer-events-none absolute bg-indigo-500/10 shadow-lg ring-2 ring-indigo-500"
           style={{
             ...boxStyle(box, size),
             ...(box.w > 0 &&
               box.h > 0 &&
-              !start.current && {
+              !gesture.current && {
                 backgroundImage: `url(${JSON.stringify(url)})`,
                 backgroundSize: `${(100 * size.width) / box.w}% ${(100 * size.height) / box.h}%`,
                 backgroundPosition: `${(100 * box.x) / Math.max(1, size.width - box.w)}% ${(100 * box.y) / Math.max(1, size.height - box.h)}%`,
